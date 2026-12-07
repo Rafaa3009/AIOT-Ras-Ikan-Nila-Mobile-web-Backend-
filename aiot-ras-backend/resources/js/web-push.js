@@ -5,6 +5,13 @@
 const STORAGE_TOKEN = 'aiot.webPush.token';
 const STORAGE_ACTIVE = 'aiot.webPush.active';
 
+// getToken() memakai jaringan internal SDK Firebase dan tidak memakai
+// AbortSignal di bawah; batas 20 detik khusus POST pendaftaran token.
+const REGISTER_TIMEOUT_MS = 20000;
+const DELETE_TIMEOUT_MS = 5000;
+const LOGOUT_TIMEOUT_MS = 1000;
+const SERVICE_WORKER_TIMEOUT_MS = 15000;
+
 const readStorage = (key) => {
     try {
         return window.localStorage.getItem(key);
@@ -27,13 +34,69 @@ const writeStorage = (key, value) => {
 
 const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
-const requestTimeout = () => {
+const timeoutSignal = (milliseconds) => {
     try {
-        return AbortSignal.timeout(5000);
+        return AbortSignal.timeout(milliseconds);
     } catch (error) {
         return undefined;
     }
 };
+
+const taggedError = (code, message, cause) => {
+    const error = new Error(message);
+    error.code = code;
+
+    if (cause) {
+        error.cause = cause;
+    }
+
+    return error;
+};
+
+const errorCode = (error) => {
+    if (error && typeof error.code === 'string' && error.code !== '') {
+        return error.code;
+    }
+
+    if (error && typeof error.name === 'string' && error.name !== '' && error.name !== 'Error') {
+        return error.name;
+    }
+
+    return 'unknown';
+};
+
+// Petunjuk singkat agar kode galat bisa langsung ditindaklanjuti.
+const errorHints = {
+    SecurityError: 'Service worker memerlukan HTTPS atau localhost.',
+    'service-worker/register-timeout': 'Pendaftaran service worker melewati batas waktu.',
+    'service-worker/ready-timeout': 'Service worker tidak menjadi aktif; muat ulang halaman.',
+    'messaging/token-subscribe-failed': 'Periksa VAPID, pembatasan kunci API, proyek Firebase, dan koneksi ke layanan push.',
+    'messaging/failed-service-worker-registration': 'Service worker gagal dipasang; muat ulang halaman.',
+    'messaging/permission-blocked': 'Izin notifikasi diblokir peramban.',
+    'api/timeout': 'Jaringan lambat; coba lagi.',
+    'api/network': 'Koneksi ke server gagal; coba lagi.',
+    'api/http-401': 'Sesi berakhir; masuk ulang.',
+    'api/http-419': 'Sesi/CSRF kedaluwarsa; muat ulang halaman.',
+    'api/http-422': 'Token ditolak validasi server.',
+};
+
+const withTimeout = (promise, milliseconds, code) => new Promise((resolve, reject) => {
+    const timer = window.setTimeout(
+        () => reject(taggedError(code, `Batas waktu ${milliseconds} ms habis`)),
+        milliseconds
+    );
+
+    Promise.resolve(promise).then(
+        (value) => {
+            window.clearTimeout(timer);
+            resolve(value);
+        },
+        (error) => {
+            window.clearTimeout(timer);
+            reject(error);
+        }
+    );
+});
 
 const stateLabels = {
     inactive: {
@@ -124,19 +187,49 @@ export const initWebPush = async () => {
 
     let messaging = null;
     let registration = null;
+    let sdk = null;
+
+    const label = button.querySelector('[data-web-push-label]');
 
     const setState = (state) => {
         const labels = stateLabels[state] || stateLabels.inactive;
-        button.querySelector('[data-web-push-label]').textContent = labels.button;
+        if (label) label.textContent = labels.button;
         status.textContent = labels.status;
         root.dataset.pushState = state;
         button.disabled = state === 'loading' || state === 'unsupported';
         button.setAttribute('aria-busy', state === 'loading' ? 'true' : 'false');
-        if (state === 'active') {
-            button.setAttribute('aria-pressed', 'true');
-        } else {
-            button.setAttribute('aria-pressed', 'false');
-        }
+        button.setAttribute('aria-pressed', state === 'active' ? 'true' : 'false');
+    };
+
+    // Jangan pernah mencetak token atau kunci publik ke konsol/laporan.
+    const redact = (value) => {
+        let text = String(value ?? '');
+
+        [config.apiKey, config.vapidKey, readStorage(STORAGE_TOKEN)].forEach((secret) => {
+            if (secret && String(secret).length >= 6) {
+                text = text.split(String(secret)).join('[disembunyikan]');
+            }
+        });
+
+        return text;
+    };
+
+    // Tampilkan langkah + kode galat yang ringkas, mis.
+    // "Gagal (langkah: getToken, kode: messaging/token-subscribe-failed)."
+    const fail = (step, error) => {
+        const code = errorCode(error);
+        const message = redact(error?.message || error || 'Galat tanpa pesan');
+
+        console.error(`[web-push] ${step} gagal`, { step, code, message });
+
+        const hint = errorHints[code] || 'Coba lagi.';
+
+        if (label) label.textContent = stateLabels.inactive.button;
+        status.textContent = `Gagal (langkah: ${step}, kode: ${code}). ${hint}`;
+        root.dataset.pushState = 'error';
+        button.disabled = false;
+        button.setAttribute('aria-busy', 'false');
+        button.setAttribute('aria-pressed', 'false');
     };
 
     const supported = 'Notification' in window
@@ -148,10 +241,6 @@ export const initWebPush = async () => {
         return;
     }
 
-    let sdk = null;
-
-    // SDK Firebase baru diunduh saat notifikasi benar-benar dipakai, bukan
-    // saat halaman lain dibuka.
     const loadSdk = async () => {
         if (sdk) return sdk;
 
@@ -165,89 +254,185 @@ export const initWebPush = async () => {
 
     const ensureRegistration = async () => {
         if (registration) return registration;
-        registration = await navigator.serviceWorker.register(swUrl, { scope: '/' });
-        await navigator.serviceWorker.ready;
+
+        registration = await withTimeout(
+            navigator.serviceWorker.register(swUrl, { scope: '/' }),
+            SERVICE_WORKER_TIMEOUT_MS,
+            'service-worker/register-timeout'
+        );
+        await withTimeout(
+            navigator.serviceWorker.ready,
+            SERVICE_WORKER_TIMEOUT_MS,
+            'service-worker/ready-timeout'
+        );
+
         return registration;
     };
 
-    const ensureMessaging = async () => {
+    const startMessaging = async (sw) => {
         if (messaging) return messaging;
 
         const { getMessaging, onMessage } = await loadSdk();
-        const sw = await ensureRegistration();
         messaging = getMessaging(sdk.app, { serviceWorkerRegistration: sw });
         onMessage(messaging, showForegroundToast);
         return messaging;
     };
 
+    const ensureMessaging = async () => {
+        if (messaging) return messaging;
+        const sw = await ensureRegistration();
+        return startMessaging(sw);
+    };
+
     const postToken = async (token) => {
-        const response = await fetch(registerUrl, {
-            method: 'POST',
-            credentials: 'same-origin',
-            signal: requestTimeout(),
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': csrfToken(),
-            },
-            body: JSON.stringify({
-                token,
-                platform: 'web',
-                device_label: 'Peramban web',
-            }),
-        });
+        let response;
+
+        try {
+            response = await fetch(registerUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                signal: timeoutSignal(REGISTER_TIMEOUT_MS),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+                body: JSON.stringify({
+                    token,
+                    platform: 'web',
+                    device_label: 'Peramban web',
+                }),
+            });
+        } catch (error) {
+            const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+
+            throw taggedError(
+                timedOut ? 'api/timeout' : 'api/network',
+                error?.message || 'Permintaan pendaftaran token gagal',
+                error
+            );
+        }
 
         if (!response.ok) {
-            throw new Error(`Registrasi token gagal (${response.status})`);
+            throw taggedError(`api/http-${response.status}`, `Pendaftaran token ditolak (${response.status})`);
         }
     };
 
     const removeToken = async (token) => {
-        const response = await fetch(deleteUrl, {
-            method: 'DELETE',
-            credentials: 'same-origin',
-            signal: requestTimeout(),
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': csrfToken(),
-            },
-            body: JSON.stringify({ token }),
-        });
+        let response;
+
+        try {
+            response = await fetch(deleteUrl, {
+                method: 'DELETE',
+                credentials: 'same-origin',
+                signal: timeoutSignal(DELETE_TIMEOUT_MS),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+                body: JSON.stringify({ token }),
+            });
+        } catch (error) {
+            const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+
+            throw taggedError(
+                timedOut ? 'api/timeout' : 'api/network',
+                error?.message || 'Permintaan hapus token gagal',
+                error
+            );
+        }
 
         if (!response.ok) {
-            throw new Error(`Penghapusan token gagal (${response.status})`);
+            throw taggedError(`api/http-${response.status}`, `Hapus token ditolak (${response.status})`);
         }
     };
 
     const activate = async () => {
         setState('loading');
 
-        const permission = await Notification.requestPermission();
-        if (permission !== 'granted') {
-            setState(permission === 'denied' ? 'blocked' : 'inactive');
+        let permission;
+
+        try {
+            permission = await Notification.requestPermission();
+        } catch (error) {
+            fail('requestPermission', error);
             return;
         }
 
-        const client = await ensureMessaging();
-        const { getToken } = await loadSdk();
-        const token = await getToken(client, {
-            vapidKey: config.vapidKey,
-            serviceWorkerRegistration: registration,
-        });
-
-        if (!token) {
-            throw new Error('Token FCM kosong');
+        if (permission === 'denied') {
+            console.error('[web-push] requestPermission gagal', {
+                step: 'requestPermission',
+                code: 'notification/denied',
+                message: 'Izin notifikasi ditolak pengguna',
+            });
+            setState('blocked');
+            return;
         }
 
-        await postToken(token);
+        if (permission !== 'granted') {
+            setState('inactive');
+            return;
+        }
+
+        try {
+            await loadSdk();
+        } catch (error) {
+            fail('loadSdk', error);
+            return;
+        }
+
+        let sw;
+
+        try {
+            sw = await ensureRegistration();
+        } catch (error) {
+            fail('serviceWorker', error);
+            return;
+        }
+
+        let client;
+
+        try {
+            client = await startMessaging(sw);
+        } catch (error) {
+            fail('messaging', error);
+            return;
+        }
+
+        let token;
+
+        try {
+            const { getToken } = await loadSdk();
+            token = await getToken(client, {
+                vapidKey: config.vapidKey,
+                serviceWorkerRegistration: sw,
+            });
+        } catch (error) {
+            fail('getToken', error);
+            return;
+        }
+
+        if (!token) {
+            fail('getToken', taggedError('messaging/empty-token', 'Token FCM kosong'));
+            return;
+        }
+
+        try {
+            await postToken(token);
+        } catch (error) {
+            fail('registerToken', error);
+            return;
+        }
+
         writeStorage(STORAGE_TOKEN, token);
         writeStorage(STORAGE_ACTIVE, '1');
         setState('active');
     };
 
     // Token diambil ulang dari FCM bila penanda lokal tidak tersedia, sehingga
-    // penghapusan tetap berjalan meski localStorage diblokir.
+    // penghapusan tetap berjalan meski localStorage diblokir. Hanya dipakai
+    // untuk tombol nonaktifkan, BUKAN untuk logout.
     const resolveToken = async () => {
         const stored = readStorage(STORAGE_TOKEN);
         if (stored) return stored;
@@ -299,8 +484,7 @@ export const initWebPush = async () => {
                 await activate();
             }
         } catch (error) {
-            setState(Notification.permission === 'denied' ? 'blocked' : 'inactive');
-            status.textContent = 'Tidak dapat mengaktifkan notifikasi. Coba lagi.';
+            fail('activate', error);
         }
     });
 
@@ -313,24 +497,35 @@ export const initWebPush = async () => {
         setState('inactive');
     }
 
-    // Hapus token sebelum sesi berakhir agar perangkat ini berhenti menerima
-    // notifikasi milik akun yang logout.
+    // Logout tidak boleh menunggu jaringan. Bila penanda lokal "aktif" ada,
+    // kirim DELETE secara fire-and-forget dengan keepalive dan tenggat 1 detik;
+    // form tetap langsung terkirim tanpa preventDefault dan tanpa getToken.
     document.querySelectorAll('[data-logout-form]').forEach((form) => {
-        form.addEventListener('submit', (event) => {
-            if (form.dataset.pushCleaned === 'true') return;
-            if (Notification.permission !== 'granted' && !readStorage(STORAGE_TOKEN)) return;
+        form.addEventListener('submit', () => {
+            if (readStorage(STORAGE_ACTIVE) !== '1') return;
 
-            event.preventDefault();
-            form.dataset.pushCleaned = 'true';
+            const token = readStorage(STORAGE_TOKEN);
+            if (!token) return;
 
-            resolveToken()
-                .then((token) => (token ? removeToken(token) : null))
-                .catch(() => {})
-                .finally(() => {
-                    writeStorage(STORAGE_TOKEN, null);
-                    writeStorage(STORAGE_ACTIVE, null);
-                    form.requestSubmit();
-                });
+            writeStorage(STORAGE_TOKEN, null);
+            writeStorage(STORAGE_ACTIVE, null);
+
+            try {
+                fetch(deleteUrl, {
+                    method: 'DELETE',
+                    credentials: 'same-origin',
+                    keepalive: true,
+                    signal: timeoutSignal(LOGOUT_TIMEOUT_MS),
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken(),
+                    },
+                    body: JSON.stringify({ token }),
+                }).catch(() => {});
+            } catch (error) {
+                // Navigasi logout tetap berjalan meski permintaan tidak terkirim.
+            }
         });
     });
 };

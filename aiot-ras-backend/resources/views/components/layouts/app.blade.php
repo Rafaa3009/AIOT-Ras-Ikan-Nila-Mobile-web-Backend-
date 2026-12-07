@@ -240,7 +240,7 @@
                         <x-icon name="bell" size="w-4 h-4" class="shrink-0 text-primary" />
                         <span data-web-push-label>Aktifkan notifikasi</span>
                     </button>
-                    <p id="web-push-status" data-web-push-status role="status" aria-live="polite" class="mt-1.5 px-1 text-xs text-muted">
+                    <p id="web-push-status" data-web-push-status role="status" aria-live="polite" class="mt-1.5 px-1 text-xs text-muted break-words">
                         Notifikasi browser belum aktif.
                     </p>
                 </div>

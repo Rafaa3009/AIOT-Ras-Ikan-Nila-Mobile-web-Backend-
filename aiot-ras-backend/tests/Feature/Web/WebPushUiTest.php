@@ -105,4 +105,59 @@ class WebPushUiTest extends TestCase
         $this->assertStringContainsString("method: 'DELETE'", $module);
         $this->assertStringContainsString('[data-logout-form]', $module);
     }
+
+    public function test_push_client_reports_step_and_error_code_without_secrets(): void
+    {
+        $module = (string) file_get_contents(resource_path('js/web-push.js'));
+
+        $this->assertStringContainsString('console.error', $module);
+        $this->assertStringContainsString('Gagal (langkah:', $module);
+
+        foreach (['requestPermission', 'loadSdk', 'serviceWorker', 'messaging', 'getToken', 'registerToken'] as $step) {
+            $this->assertStringContainsString($step, $module, "Langkah {$step} harus dilaporkan");
+        }
+
+        // Petunjuk diagnosis untuk galat yang umum.
+        $this->assertStringContainsString('SecurityError', $module);
+        $this->assertStringContainsString('HTTPS atau localhost', $module);
+        $this->assertStringContainsString('messaging/token-subscribe-failed', $module);
+
+        // Pesan galat wajib diredaksi sebelum dicetak.
+        $this->assertStringContainsString('[disembunyikan]', $module);
+        $this->assertStringContainsString('redact(', $module);
+        $this->assertStringNotContainsString('console.log', $module);
+        $this->assertStringNotContainsString('console.error(token', $module);
+        $this->assertStringNotContainsString('console.error(config.apiKey', $module);
+    }
+
+    public function test_push_client_uses_longer_registration_timeout_and_short_delete_timeout(): void
+    {
+        $module = (string) file_get_contents(resource_path('js/web-push.js'));
+
+        $this->assertStringContainsString('REGISTER_TIMEOUT_MS = 20000', $module);
+        $this->assertStringContainsString('DELETE_TIMEOUT_MS = 5000', $module);
+        $this->assertStringContainsString('LOGOUT_TIMEOUT_MS = 1000', $module);
+        $this->assertStringContainsString('SERVICE_WORKER_TIMEOUT_MS = 15000', $module);
+        $this->assertStringContainsString('timeoutSignal(REGISTER_TIMEOUT_MS)', $module);
+        $this->assertStringContainsString('keepalive: true', $module);
+    }
+
+    public function test_logout_deletes_token_without_blocking_the_form(): void
+    {
+        $module = (string) file_get_contents(resource_path('js/web-push.js'));
+        $logoutStart = strpos($module, '[data-logout-form]');
+
+        $this->assertNotFalse($logoutStart, 'Hook logout harus ada');
+
+        $logout = substr($module, $logoutStart);
+
+        // Tanpa penanda aktif, getToken tidak boleh dipanggil saat logout.
+        $this->assertStringContainsString("readStorage(STORAGE_ACTIVE) !== '1'", $logout);
+        $this->assertStringNotContainsString('resolveToken', $logout);
+        // Form tidak ditahan: tanpa preventDefault dan tanpa await.
+        $this->assertStringNotContainsString('preventDefault', $logout);
+        $this->assertStringNotContainsString('await ', $logout);
+        $this->assertStringContainsString('keepalive: true', $logout);
+        $this->assertStringContainsString('timeoutSignal(LOGOUT_TIMEOUT_MS)', $logout);
+    }
 }
