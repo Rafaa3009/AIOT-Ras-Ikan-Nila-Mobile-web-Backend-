@@ -22,5 +22,9 @@
         "lucide": "^1.74.0",
         "swagger-ui-dist": "5.36.0",
         "three": "0.128.0"
+    },
+    "overrides": {
+        "@firebase/app": "0.16.2",
+        "@firebase/app-compat": "0.5.18"
     }
 }

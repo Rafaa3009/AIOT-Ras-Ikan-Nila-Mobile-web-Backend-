@@ -10,6 +10,12 @@ export default defineConfig({
         }),
         tailwindcss(),
     ],
+    // Pastikan hanya ada satu instance registry Firebase di bundel. Tanpa ini,
+    // `firebase/app` dan `firebase/messaging` dapat memakai salinan
+    // `@firebase/app` berbeda sehingga getMessaging() gagal.
+    resolve: {
+        dedupe: ['@firebase/app', '@firebase/component', '@firebase/util'],
+    },
     server: {
         watch: {
             ignored: ['**/storage/framework/views/**'],
