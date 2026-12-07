@@ -228,6 +228,23 @@
 
         <!-- Akun & Logout -->
         <div class="p-3 border-t border-border">
+            @if(\App\Support\WebPushConfig::configured())
+                <div class="mb-2 px-1" data-web-push
+                     data-config="{{ json_encode(\App\Support\WebPushConfig::client()) }}"
+                     data-register-url="{{ url('/api/v1/push-tokens') }}"
+                     data-delete-url="{{ url('/api/v1/push-tokens') }}"
+                     data-sw-url="{{ url('/firebase-messaging-sw.js') }}"
+                     data-push-state="inactive">
+                    <button type="button" data-web-push-toggle aria-pressed="false"
+                            class="flex w-full min-h-11 items-center gap-2 rounded-xl border border-border bg-surface-alt px-3 py-2 text-left text-xs font-medium text-text transition hover:bg-surface focus:outline-none focus:ring-2 focus:ring-primary">
+                        <x-icon name="bell" size="w-4 h-4" class="shrink-0 text-primary" />
+                        <span data-web-push-label>Aktifkan notifikasi</span>
+                    </button>
+                    <p id="web-push-status" data-web-push-status role="status" aria-live="polite" class="mt-1.5 px-1 text-xs text-muted">
+                        Notifikasi browser belum aktif.
+                    </p>
+                </div>
+            @endif
             <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-surface-alt border border-border">
                 <div class="truncate mr-2">
                     <span class="text-xs font-semibold text-text block truncate">{{ auth()->user()?->name }}</span>

@@ -8,6 +8,7 @@ use App\Http\Controllers\Web\AlertController;
 use App\Http\Controllers\Web\ApiDocumentationController;
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\DashboardController;
+use App\Http\Controllers\Web\FirebaseMessagingServiceWorkerController;
 use App\Http\Controllers\Web\GoogleAuthController;
 use App\Http\Controllers\Web\HistoryController;
 use App\Http\Controllers\Web\PondController;
@@ -23,6 +24,10 @@ Route::post('/login', [AuthController::class, 'store'])->middleware('throttle:5,
 Route::get('/auth/google', [GoogleAuthController::class, 'redirect'])->name('auth.google.redirect');
 Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
 Route::post('/logout', [AuthController::class, 'destroy'])->name('logout')->middleware('auth');
+
+// Service worker FCM web. Harus berada di root agar cakupannya "/".
+Route::get('/firebase-messaging-sw.js', FirebaseMessagingServiceWorkerController::class)
+    ->name('web.firebase-messaging-sw');
 
 // Halaman depan (Landing / Welcome)
 Route::get('/', function () {

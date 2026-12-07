@@ -107,6 +107,36 @@ php artisan queue:work
 
 Dengan `QUEUE_CONNECTION=sync`, job dijalankan setelah transaksi ingest commit. Kegagalan pengiriman push tidak menggagalkan `POST /api/v1/device/readings` (tetap 201).
 
+### Menyalakan push web
+
+Web admin memakai FCM JavaScript SDK untuk menerima notifikasi saat tab ditutup. Selain variabel server di atas, isi konfigurasi **publik** klien Firebase pada environment (nilai ini bukan rahasia dan boleh tampil di peramban):
+
+```
+PUSH_WEB_API_KEY=<apiKey>
+PUSH_WEB_APP_ID=<appId>
+PUSH_WEB_SENDER_ID=<messagingSenderId>
+PUSH_WEB_VAPID_KEY=<vapidKey pasangan>
+```
+
+`projectId` web memakai `FIREBASE_PROJECT_ID` yang sama. Tombol **Aktifkan notifikasi** hanya muncul bila `PUSH_ENABLED=true` dan kelima nilai web terisi; bila salah satu kosong, fitur web push nonaktif dan service worker tidak disajikan. Izin notifikasi hanya diminta setelah pengguna menekan tombol, tidak pernah otomatis saat halaman dimuat.
+
+Service worker disajikan dari root dengan cakupan `/`:
+
+```
+GET /firebase-messaging-sw.js
+```
+
+Respons `application/javascript` berisi konfigurasi publik dan `importScripts` ke SDK lokal di `/vendor/firebase/`. Tidak ada service account, path kredensial, atau rahasia server di dalamnya. SDK disalin dari `node_modules` saat `npm run build` atau `npm run dev`.
+
+Notifikasi ke token berplatform `web` menyertakan blok `webpush` (judul, isi, ikon, dan tautan ke `/ponds/{pond_id}` atau `/alerts`). Saat tab terbuka, pesan ditampilkan sebagai toast di halaman dan tidak memunculkan notifikasi sistem ganda. Menonaktifkan notifikasi atau logout menghapus token perangkat ini lewat `DELETE /api/v1/push-tokens`.
+
+Syarat pengujian di peramban: **HTTPS** atau **localhost** (service worker dan Notification API tidak berjalan pada HTTP biasa di domain non-localhost). Langkah uji:
+
+1. Isi environment di atas, jalankan `npm run build`, lalu `php artisan serve`.
+2. Buka `http://127.0.0.1:8000/login`, masuk, lalu tekan **Aktifkan notifikasi** dan izinkan peramban.
+3. Sebagai admin, panggil `POST /api/v1/admin/push/test` atau picu peringatan baru dari `POST /api/v1/device/readings`.
+4. Tutup tab untuk menguji notifikasi latar belakang; klik notifikasi harus membuka halaman kolam/peringatan terkait.
+
 ## Autentikasi perangkat
 
 Admin membuat perangkat lewat API admin. Kunci perangkat yang diberikan saat pembuatan/rotasi harus disimpan aman. Ingest menggunakan `POST /api/v1/device/readings` dan header `X-Device-Key`; jangan masukkan nilai kunci ke dokumentasi atau log.

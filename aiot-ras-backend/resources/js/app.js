@@ -317,6 +317,67 @@ Alpine.start();
         });
     });
 
+    // "Gunakan lokasi saya" pada formulir kolam. Formulir tetap dapat diisi
+    // manual bila JavaScript atau Geolocation API tidak tersedia.
+    const restoreLoading = (button) => {
+        if (!button) return;
+        if (button.dataset.originalMarkup) {
+            button.innerHTML = button.dataset.originalMarkup;
+            delete button.dataset.originalMarkup;
+        }
+        button.disabled = false;
+        button.classList.remove('is-loading');
+    };
+
+    document.querySelectorAll('[data-geo-locate]').forEach((button) => {
+        const group = button.closest('[data-geo-location]');
+        const latitude = group?.querySelector('[data-geo-latitude]');
+        const longitude = group?.querySelector('[data-geo-longitude]');
+        const status = group?.querySelector('[data-geo-status]');
+        if (!group || !latitude || !longitude) return;
+
+        const setStatus = (message, isError = false) => {
+            if (!status) return;
+            status.textContent = message;
+            status.classList.toggle('text-danger', isError);
+            status.classList.toggle('text-muted', !isError);
+        };
+
+        if (!('geolocation' in navigator)) {
+            button.hidden = true;
+            setStatus('Perangkat ini tidak mendukung penentuan lokasi. Isi koordinat secara manual.');
+            return;
+        }
+
+        button.addEventListener('click', () => {
+            if (button.disabled) return;
+
+            setLoading(button, 'Mencari lokasi…');
+            setStatus('Meminta izin lokasi…');
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    latitude.value = position.coords.latitude.toFixed(7);
+                    longitude.value = position.coords.longitude.toFixed(7);
+                    latitude.dispatchEvent(new Event('input', { bubbles: true }));
+                    longitude.dispatchEvent(new Event('input', { bubbles: true }));
+                    setStatus('Koordinat diisi dari lokasi perangkat. Periksa lalu simpan.');
+                    restoreLoading(button);
+                },
+                (error) => {
+                    const messages = {
+                        1: 'Izin lokasi ditolak. Isi koordinat secara manual.',
+                        2: 'Lokasi tidak tersedia saat ini. Coba lagi atau isi manual.',
+                        3: 'Waktu pencarian lokasi habis. Coba lagi atau isi manual.',
+                    };
+                    setStatus(messages[error.code] || 'Lokasi gagal diambil. Isi koordinat secara manual.', true);
+                    restoreLoading(button);
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
+            );
+        });
+    });
+
     document.querySelectorAll('form[data-unsaved-form]').forEach((form) => {
         form.addEventListener('input', () => { form.dataset.dirty = 'true'; });
         form.addEventListener('change', () => { form.dataset.dirty = 'true'; });
@@ -466,4 +527,17 @@ Alpine.start();
         }, { rootMargin: '320px 0px' });
         observer.observe(root);
     });
+})();
+
+// Notifikasi web (FCM) hanya dimuat di halaman aplikasi yang memuat kontrolnya.
+// Halaman login dan welcome tidak mengunduh SDK Firebase.
+(() => {
+    if (!document.querySelector('[data-web-push]')) return;
+
+    import('./web-push')
+        .then((module) => module.initWebPush())
+        .catch(() => {
+            const status = document.querySelector('[data-web-push-status]');
+            if (status) status.textContent = 'Notifikasi browser tidak dapat dimuat.';
+        });
 })();

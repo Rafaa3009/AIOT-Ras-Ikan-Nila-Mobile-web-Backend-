@@ -99,7 +99,40 @@ class FcmPushSender
             $message['data'] = array_map('strval', $notification['data']);
         }
 
+        if ($pushToken->platform === PushToken::PLATFORM_WEB) {
+            $message['webpush'] = [
+                'headers' => [
+                    'Urgency' => $isHighPriority ? 'high' : 'normal',
+                ],
+                'notification' => [
+                    'title' => $notification['title'],
+                    'body' => $notification['body'],
+                    'icon' => '/images/logo.png',
+                ],
+                'fcm_options' => [
+                    'link' => $this->webLink($notification['data']),
+                ],
+            ];
+        }
+
         return $message;
+    }
+
+    /**
+     * Tautan yang dibuka saat notifikasi web diklik. Hanya memakai id kolam,
+     * bukan koordinat atau data pribadi.
+     *
+     * @param  array<string, string>  $data
+     */
+    private function webLink(array $data): string
+    {
+        $pondId = $data['pond_id'] ?? null;
+
+        if (is_string($pondId) && $pondId !== '') {
+            return url('/ponds/'.rawurlencode($pondId));
+        }
+
+        return url('/alerts');
     }
 
     private function handleFailure(PushToken $pushToken, Response $response): void

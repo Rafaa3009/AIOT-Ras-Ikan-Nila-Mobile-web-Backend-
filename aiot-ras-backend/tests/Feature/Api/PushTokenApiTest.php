@@ -57,6 +57,38 @@ class PushTokenApiTest extends TestCase
         $this->assertNotNull(PushToken::where('token', $plainToken)->firstOrFail()->last_used_at);
     }
 
+    public function test_web_platform_token_can_be_registered(): void
+    {
+        $this->actingAs($this->petugas)->postJson('/api/v1/push-tokens', [
+            'token' => 'fcm-token-web-0001',
+            'platform' => PushToken::PLATFORM_WEB,
+            'device_label' => 'Peramban web',
+        ])->assertCreated()
+            ->assertJsonPath('data.platform', PushToken::PLATFORM_WEB)
+            ->assertJsonPath('data.device_label', 'Peramban web');
+
+        $this->assertDatabaseHas('push_tokens', [
+            'user_id' => $this->petugas->id,
+            'token' => 'fcm-token-web-0001',
+            'platform' => PushToken::PLATFORM_WEB,
+        ]);
+    }
+
+    public function test_web_platform_token_can_be_deleted(): void
+    {
+        PushToken::create([
+            'user_id' => $this->petugas->id,
+            'token' => 'fcm-token-web-hapus',
+            'platform' => PushToken::PLATFORM_WEB,
+        ]);
+
+        $this->actingAs($this->petugas)
+            ->deleteJson('/api/v1/push-tokens', ['token' => 'fcm-token-web-hapus'])
+            ->assertOk();
+
+        $this->assertDatabaseMissing('push_tokens', ['token' => 'fcm-token-web-hapus']);
+    }
+
     public function test_registering_the_same_token_updates_the_existing_row(): void
     {
         $this->actingAs($this->petugas)->postJson('/api/v1/push-tokens', [

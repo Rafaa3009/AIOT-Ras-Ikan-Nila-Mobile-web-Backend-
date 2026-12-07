@@ -20,4 +20,19 @@ return [
 
     'timeout_seconds' => (int) env('PUSH_TIMEOUT_SECONDS', 5),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Konfigurasi Web Push (FCM JavaScript SDK)
+    |--------------------------------------------------------------------------
+    | Nilai di bawah adalah konfigurasi publik klien Firebase, bukan rahasia
+    | server. Kredensial akun layanan tetap hanya dibaca di server.
+    */
+    'web' => [
+        'api_key' => env('PUSH_WEB_API_KEY'),
+        'project_id' => env('FIREBASE_PROJECT_ID'),
+        'messaging_sender_id' => env('PUSH_WEB_SENDER_ID'),
+        'app_id' => env('PUSH_WEB_APP_ID'),
+        'vapid_key' => env('PUSH_WEB_VAPID_KEY'),
+    ],
+
 ];

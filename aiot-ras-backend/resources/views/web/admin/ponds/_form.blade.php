@@ -60,6 +60,51 @@
         </div>
         </fieldset>
 
+        <fieldset class="space-y-4 rounded-xl border border-border p-4" data-geo-location>
+            <legend class="px-1 text-sm font-semibold text-text">Koordinat kolam</legend>
+            <p class="text-xs text-muted">
+                Opsional. Isi latitude dan longitude bersama, atau kosongkan keduanya.
+                Koordinat tidak ditampilkan di halaman publik.
+            </p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label for="latitude" class="block text-sm font-medium text-text mb-1">Latitude</label>
+                    <input id="latitude" name="latitude" type="number" step="0.0000001" min="-90" max="90" inputmode="decimal"
+                           value="{{ old('latitude', $pond?->latitude) }}"
+                           data-geo-latitude
+                           @if($errors->has('latitude')) aria-invalid="true" @endif
+                           placeholder="Contoh: -6.5500000"
+                           class="w-full min-h-11 rounded-xl border px-3 py-2 text-sm bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary {{ $errors->has('latitude') ? 'border-danger' : 'border-border focus:border-primary' }}">
+                    @error('latitude')
+                        <p class="mt-1 text-sm text-danger">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="longitude" class="block text-sm font-medium text-text mb-1">Longitude</label>
+                    <input id="longitude" name="longitude" type="number" step="0.0000001" min="-180" max="180" inputmode="decimal"
+                           value="{{ old('longitude', $pond?->longitude) }}"
+                           data-geo-longitude
+                           @if($errors->has('longitude')) aria-invalid="true" @endif
+                           placeholder="Contoh: 107.4500000"
+                           class="w-full min-h-11 rounded-xl border px-3 py-2 text-sm bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary {{ $errors->has('longitude') ? 'border-danger' : 'border-border focus:border-primary' }}">
+                    @error('longitude')
+                        <p class="mt-1 text-sm text-danger">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+                <button type="button" data-geo-locate
+                        class="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-primary bg-surface-alt border border-border hover:text-primary-contrast hover:bg-primary transition-colors duration-150">
+                    <x-icon name="pin" size="w-4 h-4" />
+                    Gunakan lokasi saya
+                </button>
+                <p data-geo-status class="text-xs text-muted" role="status" aria-live="polite"></p>
+            </div>
+        </fieldset>
+
         <fieldset class="rounded-xl border border-border p-4">
             <legend class="px-1 text-sm font-semibold text-text">Status</legend>
             <div>

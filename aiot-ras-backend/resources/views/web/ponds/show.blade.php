@@ -59,6 +59,19 @@
                     <span class="break-words">Lokasi: {{ $pond->location ?: '-' }}</span>
                 </span>
                 <span class="inline-flex min-w-0 items-center gap-1.5">
+                    <x-icon name="pin" size="w-4 h-4" class="shrink-0" />
+                    @if($pond->hasCoordinates())
+                        <span class="break-words">Koordinat: {{ $pond->coordinateLabel() }}</span>
+                        <a href="{{ $pond->mapUrl() }}" target="_blank" rel="noopener noreferrer"
+                           class="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+                            Buka di peta
+                            <span class="sr-only">(terbuka di tab baru)</span>
+                        </a>
+                    @else
+                        <span class="break-words">Lokasi belum diatur</span>
+                    @endif
+                </span>
+                <span class="inline-flex min-w-0 items-center gap-1.5">
                     <x-icon name="cpu" size="w-4 h-4" class="shrink-0" />
                     <span class="break-words">Perangkat: {{ $latest['device']['name'] ?? 'Tidak ada perangkat aktif' }}</span>
                 </span>

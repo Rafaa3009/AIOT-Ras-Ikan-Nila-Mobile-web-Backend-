@@ -138,6 +138,58 @@ class PushAlertNotificationTest extends TestCase
         });
     }
 
+    public function test_web_token_payload_includes_webpush_block_and_pond_link(): void
+    {
+        PushToken::query()->delete();
+        PushToken::create([
+            'user_id' => $this->admin->id,
+            'token' => 'admin-web-fcm-token',
+            'platform' => PushToken::PLATFORM_WEB,
+            'device_label' => 'Peramban Admin',
+        ]);
+
+        $this->fakeSuccessfulPush();
+
+        $alert = $this->createAlert(SensorParameter::PH, Alert::LEVEL_DANGER);
+        SendAlertPush::dispatch($alert->id);
+
+        Http::assertSentCount(1);
+        Http::assertSent(function (ClientRequest $request) use ($alert): bool {
+            $message = $request['message'];
+
+            return $message['token'] === 'admin-web-fcm-token'
+                && $message['webpush']['headers']['Urgency'] === 'high'
+                && $message['webpush']['notification']['title'] === 'Peringatan Bahaya'
+                && $message['webpush']['notification']['body'] === 'Kolam Push Uji: pH rendah, 5,5 (Bahaya)'
+                && $message['webpush']['fcm_options']['link'] === url('/ponds/'.$this->pond->id)
+                && $message['data'] === [
+                    'alert_id' => (string) $alert->id,
+                    'pond_id' => (string) $this->pond->id,
+                    'level' => Alert::LEVEL_DANGER,
+                ]
+                && ! str_contains($request->body(), '-6.55');
+        });
+    }
+
+    public function test_android_token_has_no_webpush_block(): void
+    {
+        PushToken::query()->delete();
+        PushToken::create([
+            'user_id' => $this->admin->id,
+            'token' => 'admin-android-fcm-token',
+            'platform' => PushToken::PLATFORM_ANDROID,
+        ]);
+
+        $this->fakeSuccessfulPush();
+
+        $alert = $this->createAlert(SensorParameter::PH, Alert::LEVEL_WARNING);
+        SendAlertPush::dispatch($alert->id);
+
+        Http::assertSent(function (ClientRequest $request): bool {
+            return ! array_key_exists('webpush', $request['message']);
+        });
+    }
+
     public function test_warning_alert_uses_normal_priority(): void
     {
         $this->fakeSuccessfulPush();

@@ -72,6 +72,7 @@
                         <tr>
                             <th scope="col" class="px-4 py-3 text-left font-semibold">Nama</th>
                             <th scope="col" class="px-4 py-3 text-left font-semibold">Lokasi</th>
+                            <th scope="col" class="px-4 py-3 text-left font-semibold">Koordinat</th>
                             <th scope="col" class="px-4 py-3 text-left font-semibold">Perangkat</th>
                             <th scope="col" class="px-4 py-3 text-left font-semibold">Data Bacaan</th>
                             <th scope="col" class="px-4 py-3 text-left font-semibold">Status</th>
@@ -83,6 +84,18 @@
                             <tr class="hover:bg-surface-alt/50 transition">
                                 <td class="px-4 py-3 font-semibold text-text" data-label="Nama">{{ $pond->name }}</td>
                                 <td class="px-4 py-3 text-muted" data-label="Lokasi">{{ $pond->location ?: '—' }}</td>
+                                <td class="px-4 py-3" data-label="Koordinat">
+                                    @if($pond->hasCoordinates())
+                                        <span class="block font-tabular text-xs text-text">{{ $pond->coordinateLabel() }}</span>
+                                        <a href="{{ $pond->mapUrl() }}" target="_blank" rel="noopener noreferrer"
+                                           class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                                            <x-icon name="pin" size="w-3.5 h-3.5" />
+                                            Buka di peta
+                                        </a>
+                                    @else
+                                        <span class="text-xs text-muted">Lokasi belum diatur</span>
+                                    @endif
+                                </td>
                                 <td class="px-4 py-3 font-tabular text-text" data-label="Perangkat">{{ $pond->devices_count }}</td>
                                 <td class="px-4 py-3 font-tabular text-text" data-label="Data Bacaan">{{ $pond->readings_count }}</td>
                                 <td class="px-4 py-3" data-label="Status">
