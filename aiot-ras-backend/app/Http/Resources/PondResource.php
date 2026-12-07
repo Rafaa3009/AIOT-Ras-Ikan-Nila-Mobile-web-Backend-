@@ -19,6 +19,8 @@ class PondResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'location' => $this->location,
+            'latitude' => $this->latitude !== null ? (float) $this->latitude : null,
+            'longitude' => $this->longitude !== null ? (float) $this->longitude : null,
             'is_active' => (bool) $this->is_active,
             'overall_status' => $this->computed_overall_status,
             'active_alerts_count' => (int) ($this->active_alerts_count ?? ($this->relationLoaded('activeAlerts') ? $this->activeAlerts->count() : 0)),

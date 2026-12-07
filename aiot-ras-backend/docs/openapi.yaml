@@ -14,6 +14,7 @@ tags:
   - name: Monitoring
   - name: Admin
   - name: Device
+  - name: Push
 paths:
   /api/v1/health:
     get:
@@ -831,6 +832,98 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/Throttled' }
+  /api/v1/push-tokens:
+    post:
+      tags: [Push]
+      summary: Daftarkan token perangkat untuk push notification
+      description: >-
+        Upsert berdasarkan nilai token. Token yang sudah terdaftar untuk pengguna
+        lain dipindahkan ke pengguna yang sedang terautentikasi. Nilai token tidak
+        pernah dikembalikan pada respons.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 512, description: Token perangkat dari Firebase Cloud Messaging. }
+                platform: { type: string, enum: [android, ios, web] }
+                device_label: { type: string, maxLength: 100, nullable: true, example: 'Ponsel Petugas' }
+            example: { token: '<token-perangkat-fcm>', platform: android, device_label: 'Ponsel Petugas' }
+      responses:
+        '200':
+          description: Token yang sudah terdaftar diperbarui
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushTokenEnvelope' }
+        '201':
+          description: Token baru terdaftar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushTokenEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Push]
+      summary: Hapus token perangkat milik pengguna
+      description: >-
+        Hanya token milik pengguna yang sedang terautentikasi yang dihapus.
+        Token milik pengguna lain tidak terpengaruh dan tidak membocorkan
+        keberadaannya.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 1, maxLength: 512 }
+            example: { token: '<token-perangkat-fcm>' }
+      responses:
+        '200':
+          description: Token dihapus atau sudah tidak ada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/v1/admin/push/test:
+    post:
+      tags: [Push, Admin]
+      summary: Kirim notifikasi uji ke token admin sendiri
+      description: >-
+        Mengirim notifikasi uji ke seluruh token perangkat milik admin yang
+        sedang terautentikasi. Respons hanya memuat jumlah terkirim dan gagal,
+        tanpa token atau isi kredensial. Bila push dinonaktifkan, jumlah
+        terkirim dan gagal bernilai nol.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Hasil pengiriman ringkas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, sent, failed]
+                properties:
+                  message: { type: string }
+                  sent: { type: integer, example: 1 }
+                  failed: { type: integer, example: 0 }
+              example: { message: 'Notifikasi uji selesai diproses.', sent: 1, failed: 0 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        '500': { $ref: '#/components/responses/ServerError' }
   /api/v1/device/readings:
     post:
       tags: [Device]
@@ -931,6 +1024,8 @@ components:
         id: { type: integer }
         name: { type: string }
         location: { type: string, nullable: true }
+        latitude: { type: number, format: double, nullable: true, description: 'Lintang kolam, -90 sampai 90. Null bila belum diatur.' }
+        longitude: { type: number, format: double, nullable: true, description: 'Bujur kolam, -180 sampai 180. Null bila belum diatur.' }
         is_active: { type: boolean }
         overall_status: { type: string, nullable: true }
         active_alerts_count: { type: integer }
@@ -948,6 +1043,8 @@ components:
       properties:
         name: { type: string }
         location: { type: string }
+        latitude: { type: number, format: double, nullable: true, minimum: -90, maximum: 90, description: 'Harus dikirim bersama longitude; kosongkan keduanya untuk menghapus koordinat.' }
+        longitude: { type: number, format: double, nullable: true, minimum: -180, maximum: 180, description: 'Harus dikirim bersama latitude; kosongkan keduanya untuk menghapus koordinat.' }
         is_active: { type: boolean }
         control_mode: { type: string }
     Device:
@@ -1153,6 +1250,18 @@ components:
         message: { type: string }
         errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
         code: { type: string, enum: [validation_error, unauthenticated, forbidden, not_found, throttled, server_error] }
+    PushTokenEnvelope:
+      type: object
+      required: [message, data]
+      properties:
+        message: { type: string }
+        data:
+          type: object
+          required: [platform, device_label, last_used_at]
+          properties:
+            platform: { type: string, enum: [android, ios, web] }
+            device_label: { type: string, nullable: true }
+            last_used_at: { type: string, format: date-time, nullable: true }
   responses:
     Unauthenticated:
       description: Kredensial tidak ada atau tidak berlaku

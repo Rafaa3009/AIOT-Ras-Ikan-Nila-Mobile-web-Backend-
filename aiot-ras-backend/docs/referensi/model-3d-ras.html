@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Model 3D RAS dan Penempatan IoT</title>
+<style>
+:root{--bg:#f4f5f7;--panel:#fff;--tx:#1b1f24;--mu:#5b6470;--bd:#d6dae0;--ac:#1d6fd1;--ground:#e3e6ea;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171b;--panel:#1d2127;--tx:#e8eaed;--mu:#9aa3ad;--bd:#343a43;--ac:#5aa2ff;--ground:#23282e}}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+#app{display:flex;height:100%}
+#view{position:relative;flex:1;min-width:0;overflow:hidden;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#panel{width:320px;background:var(--panel);border-left:1px solid var(--bd);overflow-y:auto;padding:12px}
+h1{font-size:15px;margin:0 0 8px}
+.bar{position:absolute;top:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.bar button,.bar label{pointer-events:auto;background:var(--panel);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:5px 9px;font-size:12px;cursor:pointer}
+.lb{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%)}
+.p{font-size:11px;background:var(--panel);color:var(--tx);border:1px solid var(--bd);padding:1px 6px;border-radius:6px;opacity:.92}
+.b{pointer-events:auto;cursor:pointer;width:24px;height:24px;border-radius:50%;color:#fff;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 4px #0006}
+.b.opt{border-style:dashed}.b.sel{outline:3px solid var(--ac);outline-offset:2px}
+#info{border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:10px;background:var(--bg)}
+#info b{display:block;margin-bottom:4px}#info dl{margin:0}#info dt{color:var(--mu);font-size:12px;margin-top:6px}#info dd{margin:0}
+.it{display:flex;gap:8px;align-items:center;padding:6px 4px;border-radius:8px;cursor:pointer}.it:hover,.it.sel{background:var(--bg)}
+.it i{flex:none;width:20px;height:20px;border-radius:50%;color:#fff;font:700 11px/20px system-ui;text-align:center;font-style:normal}
+.it span{font-size:13px}.sm{color:var(--mu);font-size:12px;margin-top:10px}
+@media (max-width:700px){#app{flex-direction:column}#panel{width:auto;height:42%;border-left:0;border-top:1px solid var(--bd)}}
+</style></head><body>
+<div id="app"><div id="view"><div class="bar">
+<button data-v="p">Perspektif</button><button data-v="t">Tampak atas</button>
+<label><input type="checkbox" id="cI" checked> Titik IoT</label>
+<label><input type="checkbox" id="cP" checked> Label bagian</label>
+<label><input type="checkbox" id="cF" checked> Aliran air</label></div></div>
+<div id="panel"><h1>RAS Nila: penempatan IoT</h1><div id="info"><b>Pilih titik bernomor</b>Ketuk nomor di model atau di daftar untuk melihat lokasi, perangkat, pin ESP32, dan fungsinya. Seret untuk memutar, cubit atau scroll untuk zoom.</div><div id="list"></div>
+<div class="sm">Garis putus-putus pada nomor = opsional. Pin adalah usulan: relay dipindah dari GPIO 21/22 supaya I2C (ADS1115 dan RTC) tidak bentrok. Ambang batas masih perlu diverifikasi.</div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,view=document.getElementById('view');
+const dark=matchMedia('(prefers-color-scheme:dark)').matches;
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(45,1,1,4000);
+const R=new T.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));view.appendChild(R.domElement);
+scene.add(new T.HemisphereLight(0xffffff,0x667788,.85));
+const dl=new T.DirectionalLight(0xffffff,.7);dl.position.set(150,300,120);scene.add(dl);
+const V=(x,y,z)=>new T.Vector3(x,y,z);
+const M=(c,o=1,t=false)=>new T.MeshPhongMaterial({color:c,transparent:t||o<1,opacity:o});
+function add(g,m,x,y,z,p){const o=new T.Mesh(g,m);o.position.set(x,y,z);(p||scene).add(o);return o}
+const cy=(r,h,s=32)=>new T.CylinderGeometry(r,r,h,s),bx=(a,b,c)=>new T.BoxGeometry(a,b,c);
+function seg(a,b,r,c,ar){const d=b.clone().sub(a),l=d.length();const m=new T.Mesh(cy(r,l,8),M(c));m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());scene.add(m)}
+function pipe(p,r,c){for(let i=0;i<p.length-1;i++){seg(p[i],p[i+1],r,c);if(i)add(new T.SphereGeometry(r,8,8),M(c),p[i].x,p[i].y,p[i].z)}return p}
+function dash(p,c){const g=new T.BufferGeometry().setFromPoints(p);const l=new T.Line(g,new T.LineDashedMaterial({color:c,dashSize:4,gapSize:3}));l.computeLineDistances();scene.add(l)}
+const bub=[],glow=[],wireM=new T.MeshBasicMaterial({color:0x45515e,wireframe:true});
+function bubbles(g,x,z,r,y0,y1,n){for(let k=0;k<n;k++){const m=add(new T.SphereGeometry(.8,6,6),M(0xffffff,.65,true),x,y0,z,g);bub.push({m,x:x+(Math.random()-.5)*r,z:z+(Math.random()-.5)*r,y0,y1,s:Math.random(),v:.3+Math.random()*.25})}}
+function flange(x,y,z,d){add(cy(2.8,2.4,14),M(0x59626d),x,y,z).quaternion.setFromUnitVectors(V(0,1,0),d);add(new T.TorusGeometry(2.8,.5,6,14),M(0x3d4651),x,y,z).quaternion.setFromUnitVectors(V(0,0,1),d)}
+function probe(x,y,z,k,col){const g=new T.Group();g.position.set(x,y,z);scene.add(g);
+if(k=='t'){add(cy(.7,34,10),M(0xc9ced4),0,0,0,g);add(cy(1,4,10),M(col),0,18,0,g)}
+else if(k=='ph'){add(cy(1.4,30,12),M(0xdfe9ee,.5,true),0,0,0,g);add(new T.SphereGeometry(2,12,10),M(0xf4f7f8,.6,true),0,-15,0,g);add(cy(2,6,12),M(col),0,18,0,g);add(cy(.5,12,6),M(0x111),0,27,0,g)}
+else if(k=='do'){add(cy(1.8,30,12),M(0x2b323a),0,0,0,g);add(cy(2.2,5,12),M(col),0,-14,0,g);add(cy(2.2,4,12),M(0x111),0,17,0,g);add(cy(.5,12,6),M(0x111),0,25,0,g)}
+else{add(cy(2,12,12),M(0x1b1e22),0,-12,0,g);add(bx(1,8,4),M(0x1b1e22),-2.5,-20,0,g);add(bx(1,8,4),M(0x1b1e22),2.5,-20,0,g);add(cy(1.3,26,10),M(col),0,3,0,g);add(cy(.5,12,6),M(0x111),0,18,0,g)}}
+// ground
+add(new T.PlaneGeometry(900,700),new T.MeshBasicMaterial({color:dark?0x23282e:0xe3e6ea}),0,0,20).rotation.x=-Math.PI/2;
+// pond
+const PC=V(90,0,-70);
+add(cy(58,20),M(0x8a9099),PC.x,10,PC.z);
+const pond=new T.Group();pond.position.set(PC.x,20,PC.z);scene.add(pond);
+add(new T.CylinderGeometry(60,60,50,48,1,true),new T.MeshPhongMaterial({color:0x2f5d8a,side:2,transparent:true,opacity:.85}),0,25,0,pond);
+add(cy(59,40,48),M(0x3a9bdc,.5),0,20,0,pond);
+add(new T.TorusGeometry(60,1.5,8,48),M(0x20384f),0,50,0,pond).rotation.x=Math.PI/2;
+add(new T.CircleGeometry(59,48),new T.MeshPhongMaterial({color:0x8fd0f5,transparent:true,opacity:.55,shininess:120}),0,40,0,pond).rotation.x=-Math.PI/2;
+for(let k=0;k<16;k++){const a=k/16*6.283;add(cy(1.1,52,8),M(0x707982),Math.cos(a)*61.5,26,Math.sin(a)*61.5,pond)}
+add(cy(58,.8,48),M(0x6b5a45),0,.4,0,pond);add(cy(8,1,24),M(0x59626d),0,1,0,pond);add(cy(3,1.2,12),M(0x222),0,1.6,0,pond);bubbles(pond,-30,-15,6,2,40,18);
+function mkFish(col){const g=new T.Group();add(new T.SphereGeometry(1,16,12),M(col),0,0,0,g).scale.set(8,4.5,2);add(new T.SphereGeometry(1,10,8),M(0xe6e0d8),0,-1.6,0,g).scale.set(6.5,2.4,1.9);
+const fs=(p,c,z)=>{const s=new T.Shape();s.moveTo(p[0][0],p[0][1]);p.slice(1).forEach(q=>s.lineTo(q[0],q[1]));const m=new T.Mesh(new T.ShapeGeometry(s),new T.MeshPhongMaterial({color:c,side:2}));m.position.z=z||0;return m};
+const tail=new T.Group();tail.position.set(-7,0,0);tail.add(fs([[0,0],[-6,4.5],[-4.5,0],[-6,-4.5]],0x5f6f7a));g.add(tail);
+g.add(fs([[-4,3.6],[-1,6.8],[3,6.3],[5,3.4]],0x5f6f7a));g.add(fs([[2,-1],[-1,-3.8],[-2.5,-1]],0x7d8b95,1.9));g.add(fs([[2,-1],[-1,-3.8],[-2.5,-1]],0x7d8b95,-1.9));
+[1,-1].forEach(s=>{add(new T.SphereGeometry(.8,8,8),M(0xffffff),5.8,1.3,1.5*s,g);add(new T.SphereGeometry(.4,8,8),M(0x111111),6.3,1.3,1.8*s,g)});
+g.scale.setScalar(1.3);pond.add(g);return{g,tail}}
+const fish=[];for(let i=0;i<6;i++){const f=mkFish(i%2?0x8a9aa5:0x9aa7b0);fish.push({...f,a:i*1.05,r:14+(i%3)*10,y:10+i*4})}
+// tanks
+const B=[15,10,5,0],P=[[30,-5],[-20,35],[-70,75],[-120,115]];
+P.forEach((p,i)=>{const g=new T.Group();g.position.set(p[0],B[i],p[1]);scene.add(g);
+ if(B[i]){[[-12,-12],[12,-12],[-12,12],[12,12]].forEach(q=>add(bx(3,B[i],3),M(0x6b737d),p[0]+q[0],B[i]/2,p[1]+q[1]));add(bx(32,2,32),M(0x59626d),p[0],B[i]-1,p[1])}
+ const sh=[0x2d5f8a,0x3b8f6a,0x8a6d3b,0x6d4fb0][i],wh=i==0?36:34;
+ add(new T.CylinderGeometry(17.5,17.5,45,40,1,true),new T.MeshPhongMaterial({color:0xcfe3ef,side:2,transparent:true,opacity:.18,shininess:100}),0,22.5,0,g);
+ add(cy(17.7,2,40),M(sh),0,1,0,g);
+ [12,24,36].forEach(y=>add(new T.TorusGeometry(17.7,.5,6,40),M(0x59626d),0,y,0,g).rotation.x=Math.PI/2);
+ add(new T.TorusGeometry(17.6,1.1,8,40),M(0x2b323a),0,45,0,g).rotation.x=Math.PI/2;
+ add(cy(16.9,wh,40),M(0x3a9bdc,.42,true),0,wh/2+1,0,g);
+ add(new T.CircleGeometry(16.9,40),new T.MeshPhongMaterial({color:0xa5dcf7,transparent:true,opacity:.75,shininess:120}),0,wh+1.2,0,g).rotation.x=-Math.PI/2;
+ add(new T.CylinderGeometry(17.7,17.7,1.4,40,1,false,0,Math.PI),M(0x3d4651),0,46,0,g);add(bx(6,1.5,3),M(0x1b1e22),0,47.2,-10,g);
+ if(i==0){add(new T.ConeGeometry(16.9,12,32),M(0x6b4a2b),0,7,0,g).rotation.x=Math.PI;add(bx(1.5,22,26),M(0x8aa0b0,.8,true),0,22,0,g);add(cy(1.8,26),M(0x2c6fbb),-14,30,0,g);add(bx(34,3,5),M(0x45515e),0,47,0,g);
+  probe(p[0]-12,43+B[i],p[1]+6,'ph',0xd6336c);probe(p[0]+12,43+B[i],p[1]-8,'do',0xfab005);
+  pipe([V(p[0],B[i]-2,p[1]),V(p[0]+22,B[i]-2,p[1]),V(p[0]+22,B[i]-2,p[1]+12)],1.5,0x777f89);add(new T.SphereGeometry(3,10,10),M(0xd33),p[0]+22,B[i]-2,p[1]+6);add(bx(8,1.2,1.2),M(0xd33),p[0]+22,B[i]+1,p[1]+6)}
+ if(i==1){add(cy(14,26,28),wireM,0,16,0,g);for(let k=0;k<40;k++){const c=add(new T.IcosahedronGeometry(1.4+Math.random()*1.3,0),M(k%3?0xf2f0e6:0xcfe8d8),(Math.random()-.5)*22,5+Math.random()*16,(Math.random()-.5)*22,g);c.rotation.set(Math.random()*3,Math.random()*3,0);c.scale.y=.7}}
+ if(i==2){add(cy(15,1.2,28),wireM,0,5,0,g);for(let k=0;k<75;k++){const a=Math.random()*6.28,r=Math.sqrt(Math.random())*13,s=1.6+Math.random()*1.4;const c=add(new T.SphereGeometry(s,8,5,0,Math.PI*1.4,0,Math.PI*.55),new T.MeshPhongMaterial({color:[0xf0e6d2,0xe3cfc4,0xcfc4d6,0xe9d8b4][k%4],side:2}),Math.cos(a)*r,6+Math.random()*20,Math.sin(a)*r,g);c.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);c.scale.z=.8}
+  [-7,7].forEach(x=>{add(cy(2.2,1.6,14),M(0x555b63),x,3,0,g);bubbles(g,x,0,2,4,wh+1,14)})}
+ if(i==3){add(cy(4.5,38,20),M(0xe6dcff,.35,true),-6,24,0,g);add(cy(2.2,34,16),new T.MeshBasicMaterial({color:0xb28dff}),-6,24,0,g);glow.push(add(cy(7,34,20),new T.MeshBasicMaterial({color:0xb28dff,transparent:true,opacity:.15}),-6,24,0,g));add(cy(5,3,20),M(0x2b323a),-6,43,0,g);add(cy(.6,8,6),M(0x111),-6,50,0,g);
+  const hc=new T.CatmullRomCurve3(Array.from({length:60},(_,k)=>V(9+Math.cos(k*.9)*3.2,6+k*.5,Math.sin(k*.9)*3.2)));add(new T.TubeGeometry(hc,120,.55,6),new T.MeshPhongMaterial({color:0xe8590c,emissive:0x7a2300}),0,0,0,g);add(bx(5,4,5),M(0x45515e),9,44,0,g);add(cy(.6,8,6),M(0x111),9,50,0,g)}});
+for(let i=0;i<3;i++){const a=V(P[i][0],0,P[i][1]),b=V(P[i+1][0],0,P[i+1][1]),d=b.clone().sub(a).normalize();flange(a.x+d.x*17.8,B[i]+42,a.z+d.z*17.8,d);flange(b.x-d.x*17.8,B[i+1]+42,b.z-d.z*17.8,d)}
+// sump
+add(bx(60,30,30),M(0xbfd6e6,.22,true),-155,15,140);add(bx(58,18,28),M(0x3a9bdc,.5,true),-155,10,140);add(bx(62,2,32),M(0x59626d),-155,30,140);add(bx(58,.4,28),M(0xa5dcf7,.6,true),-155,19.1,140);
+[[-170,0x1f7a4d],[-140,0xb5651d]].forEach(q=>{add(cy(6,10,20),M(q[1]),q[0],7,140);add(cy(4,3,16),M(0x2b323a),q[0],13.5,140);add(new T.TorusGeometry(6,.6,8,20),M(0x222),q[0],2.5,140).rotation.x=Math.PI/2;add(cy(2.2,6,10),M(0x59626d),q[0]+6,9,140).rotation.z=Math.PI/2});
+add(cy(.4,14,6),M(0x777),-155,24,125);add(new T.SphereGeometry(3,12,10),M(0xc2255c),-155,17,125);
+// blower
+add(bx(22,16,22),M(0x1f6f78),165,8,20);add(cy(8,6,20),M(0x2b323a),165,19,20);add(cy(3,4,12),M(0x888),165,23,20);for(let k=0;k<4;k++)add(bx(.8,1.4,16),M(0x15525a),176.2,4+k*3,20);
+const rs=new T.Group();rs.position.set(225,0,-85);scene.add(rs);
+add(new T.CylinderGeometry(35,35,45,40,1,true),new T.MeshPhongMaterial({color:0x2f5d8a,side:2,transparent:true,opacity:.85}),0,22.5,0,rs);
+add(cy(34,38,40),M(0x8fd3f2,.4),0,19,0,rs);add(new T.TorusGeometry(35,1.2,8,40),M(0x20384f),0,45,0,rs).rotation.x=Math.PI/2;
+add(cy(5,12),M(0x0b7285),172,8,-85);
+pipe([V(190,10,-85),V(172,10,-85),V(172,76,-85),V(135,76,-85),V(135,64,-85)],1.6,0x22b8cf);
+// water pipes
+const wp=[];const PI=0x2c6fbb;
+wp.push(pipe([V(50,58,-27),V(42,57,-19)],1.6,PI));
+for(let i=0;i<3;i++){const a=V(P[i][0],0,P[i][1]),b=V(P[i+1][0],0,P[i+1][1]),d=b.clone().sub(a).normalize();
+ wp.push(pipe([V(a.x+d.x*17.5,B[i]+42,a.z+d.z*17.5),V(b.x-d.x*17.5,B[i+1]+42,b.z-d.z*17.5)],1.6,PI))}
+wp.push(pipe([V(-134,42,125),V(-137,42,127),V(-137,28,127)],1.6,PI));
+wp.push(pipe([V(-170,15,140),V(-170,76,140),V(-170,76,-70),V(45,76,-70),V(45,64,-70)],1.6,PI));
+// air hoses
+const AC=0x8ab4c8;pipe([V(165,18,20),V(165,80,20),V(-70,80,75),V(-70,50,75),V(-70,3,75)],.7,AC);
+pipe([V(165,80,20),V(120,80,-50),V(120,28,-50)],.7,AC);
+add(new T.SphereGeometry(3,8,8),M(0x888),120,28,-50);
+// sensor cluster
+const bar=0x45515e;add(bx(54,2,20),M(bar),96,74,-122);add(bx(4,8,4),M(bar),96,70,-134);
+probe(70,56,-118,'t',0xe03131);probe(82,56,-118,'ph',0x2f9e44);probe(94,56,-118,'tu',0x8d5524);probe(106,56,-118,'do',0x15aabf);
+add(cy(4,8,18),M(0x1b1e22),118,74,-118);add(cy(3.2,1,18),M(0xd9a400),118,69.6,-118);add(cy(.5,14,6),M(0x111),118,82,-118);
+pipe([V(96,76,-135),V(-200,76,-135),V(-200,8,-135),V(-200,8,180),V(-170,8,180)],.6,0x111111);
+// control box
+const cb=new T.Group();cb.position.set(-155,0,180);scene.add(cb);
+cb.scale.setScalar(1.5);add(bx(32,1,22),M(0xcfd4da),0,.5,0,cb);add(bx(32,13,22),M(0xdfe3e8,.18,true),0,6.5,0,cb);
+[[-15,-10],[15,-10],[-15,10],[15,10]].forEach(q=>add(bx(1.2,13,1.2),M(0x45515e),q[0],6.5,q[1],cb));
+add(bx(9,1,16),M(0x1a1d22),-12,2,0,cb);add(bx(5,.8,4),M(0xb8bec6),-12,2.9,6,cb);add(bx(3,.8,3),M(0x333),-12,2.9,-2,cb);add(new T.SphereGeometry(.5,6,6),M(0xe03131),-12,3,-7.5,cb);add(new T.SphereGeometry(.5,6,6),M(0x2f9e44),-10.5,3,-7.5,cb);
+add(bx(6,1,4.5),M(0x1a3a8f),-4,2,-7,cb);add(bx(6,1,4.5),M(0x1a3a8f),-4,2,7,cb);add(bx(5,1,4),M(0x1f8f3a),-4,2,0,cb);
+add(bx(8,1,20),M(0x1a4fb5),5,2,0,cb);for(let k=0;k<8;k++)add(bx(3.5,4,1.9),M(k<6?0x2a5db0:0x555b63),5,4.5,-9+k*2.55,cb);add(bx(2,2,20),M(0x2f9e44),10.5,2.5,0,cb);add(bx(3,5,9),M(0xb8bec6),14,3.5,-5,cb);
+[[-163,172,-170,155],[-147,172,-140,155]].forEach(w=>dash([V(w[0],8,w[1]),V(w[2],8,w[3])],0xff8a00));
+dash([V(-150,8,180),V(-150,3,205),V(165,3,205),V(165,3,25)],0xff8a00);dash([V(165,3,25),V(185,3,25),V(185,3,-80),V(172,3,-80)],0xff8a00);dash([V(-148,8,172),V(-110,3,165),V(-110,3,128)],0xff8a00);dash([V(-144,8,172),V(-104,3,165),V(-104,3,128)],0xff8a00);
+pipe([V(132,24,-28),V(148,24,-12),V(148,4,-12)],1.5,0x777f89);add(new T.SphereGeometry(3,10,10),M(0xd33),140,24,-20);add(bx(12,16,10),M(0xc92a2a),-125,8,180);
+// backup aerator in pond
+add(cy(3,6),M(0x2b8a3e),PC.x-30,56,PC.z-15);
+// ---------- data ----------
+const D=[
+{n:1,c:'#e03131',t:'Sensor suhu DS18B20 (waterproof)',pos:[70,38,-118],loc:'Tergantung di rim kolam, ujung probe 15-20 cm di bawah permukaan, jauh dari aerator',pin:'GPIO27 (1-Wire, pull-up 4,7 kΩ)',f:'Suhu air. Ambang awal: waspada <25 atau >32 °C, bahaya <20 atau >35 °C.'},
+{n:2,c:'#2f9e44',t:'Probe pH (utama, di kolam)',pos:[82,38,-118],loc:'Satu braket dengan probe lain, terendam, hindari dekat batu aerasi',pin:'Modul pH ke ADS1115 A0 (I2C SDA21/SCL22)',f:'pH air kolam, tempat ikan hidup, jadi dasar keputusan. pH di bawah batas memulai siklus: pompa sirkulasi lewat bak 2 (pH buffer) sampai pH normal. Kalibrasi dengan larutan 4,0 dan 7,0.'},
+{n:3,c:'#8d5524',t:'Sensor kekeruhan (turbidity)',pos:[94,38,-118],loc:'Braket yang sama, terendam, sensor optik jangan kena sinar matahari langsung',pin:'ADS1115 A1',f:'Kekeruhan air. Memicu mode BOOST di atas 100 NTU (placeholder, kalibrasi di kolam asli).'},
+{n:4,c:'#15aabf',t:'Probe oksigen terlarut (DO)',pos:[106,38,-118],loc:'Braket yang sama, terendam, jauh dari batu aerasi tapi bukan di sudut mati aliran',pin:'ADS1115 A2',f:'DO air kolam, tempat ikan hidup, jadi dasar menyalakan blower (CH2) di bawah 5 mg/L. Membran perlu dirawat dan dikalibrasi.'},
+{n:5,c:'#d9a400',t:'Sensor level air JSN-SR04T (ultrasonik)',pos:[118,86,-118],loc:'Di atas permukaan air pada braket rim, menghadap ke bawah, bebas dari gelombang aerator',pin:'TRIG GPIO26, ECHO GPIO33 lewat pembagi tegangan 5V ke 3,3V',f:'Jarak ke permukaan air. Di atas 35 cm = air rendah, pompa dimatikan.'},
+{n:6,c:'#3b5bdb',t:'Kotak kontrol: ESP32, 2 ADS1115, RTC DS3231, catu daya',pos:[-163,22,180],loc:'Di dekat sump, terlindung dari percikan (IP65), ditinggikan dari lantai',pin:'I2C SDA GPIO21, SCL GPIO22 (ADS1115 ke-2 di alamat 0x49); LED status GPIO25',f:'Membaca sensor, memberi timestamp UTC dari RTC, memutuskan mode NORMAL/BOOST/SAFE, mengirim data ke backend lewat Wi-Fi.'},
+{n:7,c:'#e8590c',t:'Relay 8 channel (6 terpakai)',pos:[-147,22,180],loc:'Di dalam kotak kontrol, beban AC dipisah dari sisi sensor',pin:'CH1 GPIO23, CH2 GPIO19, CH3 GPIO18, CH4 GPIO5, CH5 GPIO4, CH6 GPIO16 (usulan)',f:'CH1 pompa sirkulasi, CH2 blower, CH3 pompa boost, CH4 lampu UV, CH5 pemanas air, CH6 pompa air jernih. Karena butuh 6 channel, pakai modul 8 channel. Cek polaritas modul, biasanya aktif-LOW.'},
+{n:8,c:'#1f7a4d',t:'Pompa sirkulasi (CH1)',pos:[-170,26,140],loc:'Terendam di sump setelah bak Polishing, keluaran naik kembali ke kolam',pin:'Relay CH1',f:'Menyala terus saat NORMAL agar bakteri biofilter tetap hidup. Mati saat air rendah.'},
+{n:9,c:'#b5651d',t:'Pompa boost (CH3)',pos:[-140,26,140],loc:'Di sump, bersebelahan dengan pompa sirkulasi',pin:'Relay CH3',f:'Menambah aliran saat kekeruhan tinggi atau parameter bahaya. Mati saat air rendah.'},
+{n:10,c:'#1f6f78',t:'Blower / aerator (CH2)',pos:[165,34,20],loc:'Di samping kolam, posisi lebih tinggi dari permukaan air agar air tidak balik ke blower',pin:'Relay CH2',f:'Aerasi kolam dan biofilter. Menyala saat DO rendah, dan terus menyala di SAFE MODE.'},
+{n:11,c:'#c2255c',t:'Float switch pemutus pompa kering',pos:[-155,36,125],loc:'Di sump, dipasang seri ke jalur daya pompa',pin:'Tanpa ESP32 (perangkat keras mandiri)',f:'Pengaman independen bila sensor level rusak. Wajib: sump bisa kering saat mode boost.'},
+{n:12,c:'#7048e8',t:'Probe pH kedua di outlet bak 2',pos:[-34,55,46],loc:'Keluaran bak pH buffer, sebelum bak 3',pin:'ADS1115 A3',f:'Memeriksa apakah buffer bekerja dan pH tidak berlebihan sebelum masuk biofilter. Pelengkap, bukan pengambil keputusan.',opt:1},
+{n:13,c:'#2b8a3e',t:'Aerator DC cadangan (SAFE MODE)',pos:[60,66,-85],loc:'Di kolam, dengan baterai terpisah, di luar relay',pin:'Tanpa ESP32',f:'Tetap menyuplai oksigen saat listrik padam.',opt:1},{n:14,c:'#9c36b5',t:'Lampu UV pembunuh kuman (CH4)',pos:[-126,62,115],loc:'Di dalam bak 4, dalam selongsong kuarsa, rendam penuh',pin:'Relay CH4',f:'Membunuh bakteri dan patogen di air yang akan kembali ke kolam. Hanya boleh menyala saat air mengalir; jangan lihat lampu langsung.'},{n:15,c:'#d9480f',t:'Pemanas air / water heater (CH5)',pos:[-114,62,115],loc:'Di dalam bak 4, terendam penuh, jauh dari dinding plastik',pin:'Relay CH5',f:'Menyala saat suhu kolam di bawah batas normal, bersama pompa sirkulasi. Pakai termostat bawaan sebagai pengaman, dan matikan bila pompa mati atau air rendah.'},{n:16,c:'#0b7285',t:'Pompa pengisi air jernih (CH6)',pos:[172,28,-85],loc:'Di luar kolam, antara kolam cadangan dan kolam utama. Pipa naik melewati rim lalu masuk ke kolam',pin:'Relay CH6 GPIO16 (usulan)',f:'Memindahkan air jernih dari kolam cadangan ke kolam utama saat air kolam utama dinilai tidak layak. Mati bila air cadangan hampir habis supaya tidak jalan kering.'},{n:17,c:'#5f3dc4',t:'Float switch level kolam cadangan',pos:[225,52,-85],loc:'Di dalam kolam cadangan, dekat dasar, tutup kolam dipasang agar air tetap bersih',pin:'GPIO17 (input, pull-up)',f:'Memberi tahu bila air cadangan hampir habis, dan mengunci pompa pengisi.',opt:1},{n:18,c:'#d6336c',t:'Sensor amonia (NH3/NH4)',pos:[20,66,-6],loc:'Di bak 1 (Pengendap), terendam, jauh dari lumpur dasar dan jalur masuk air',pin:'ADS1115 ke-2 (0x49) A0',f:'Amonia dari kotoran ikan, parameter paling kritis di RAS. Sensor murah kurang akurat, jadi bandingkan dengan tes kit secara berkala dan catat selisihnya.'},{n:19,c:'#f08c00',t:'Sensor nitrit (NO2)',pos:[38,66,-12],loc:'Di bak 1 (Pengendap), bersebelahan dengan sensor amonia',pin:'ADS1115 ke-2 (0x49) A1',f:'Menandakan biofilter bekerja atau tidak. Bila tidak ada sensor yang layak, isi manual dari tes kit lewat aplikasi.'},{n:20,c:'#e03131',t:'Sensor suhu pembatas di outlet bak 4',pos:[-134,56,120],loc:'Keluaran bak UV + pemanas, sebelum sump',pin:'GPIO27 (1-Wire, satu bus dengan sensor suhu kolam)',f:'Memastikan air dari pemanas tidak terlalu panas sebelum kembali ke kolam. Pemanas dimatikan bila suhu keluaran melewati batas.'},{n:21,c:'#087f5b',t:'Sensor aliran pipa kembali',pos:[-170,52,140],loc:'Pada pipa kembali setelah pompa sirkulasi, dekat sump',pin:'GPIO14 (input pulsa)',f:'Membuktikan air benar-benar mengalir. Menangkap pompa macet atau pipa tersumbat, dan menjadi syarat menyalakan UV dan pemanas.'},{n:22,c:'#364fc9',t:'Sensor suhu dan pH kolam cadangan',pos:[210,36,-100],loc:'Di dalam kolam cadangan, terendam',pin:'Suhu GPIO27 (1-Wire); pH ADS1115 ke-2 (0x49) A2',f:'Aplikasi memperingatkan bila suhu atau pH air cadangan jauh berbeda dari kolam utama sebelum pompa pengisi dinyalakan.'},{n:23,c:'#c92a2a',t:'RCD / pemutus arus bocor',pos:[-125,24,180],loc:'Di samping kotak kontrol, memutus semua beban AC (pompa, pemanas, UV, blower)',pin:'Tanpa ESP32 (pengaman listrik)',f:'Wajib karena ada pemanas, pompa, dan UV 220V dekat air. Gunakan kotak kontrol tahan air.'}];
+const parts=[['Kolam Terpal',[90,84,-70]],['Blower',[165,28,20]],['1. Pengendap',[30,68,-5]],['2. pH Buffer (penaik pH)',[-20,63,35]],['3. Biofilter (cangkang kerang)',[-70,58,75]],['4. UV + Pemanas air',[-120,53,115]],['Sump + pompa',[-155,42,140]],['Kotak kontrol',[-155,22,195]],['Pembuangan endapan (manual)',[52,2,1]],['Kolam Cadangan (air jernih)',[225,60,-85]],['Katup pembuangan kolam (manual)',[148,12,-12]]];
+const lab=[];
+function mk(h,cls,pos,fn){const e=document.createElement('div');e.className='lb';const i=document.createElement('div');i.className=cls;i.innerHTML=h;e.appendChild(i);view.appendChild(e);const o={e,i,pos:V(...pos),k:cls};if(fn)i.onclick=fn;lab.push(o);return o}
+parts.forEach(p=>mk(p[0],'p',p[1]));
+const list=document.getElementById('list'),info=document.getElementById('info');
+D.forEach(d=>{d.o=mk(d.n,'b'+(d.opt?' opt':''),d.pos,()=>sel(d));d.o.i.style.background=d.c;
+ const r=document.createElement('div');r.className='it';r.innerHTML=`<i style="background:${d.c}">${d.n}</i><span>${d.t}${d.opt?' (opsional)':''}</span>`;r.onclick=()=>sel(d);list.appendChild(r);d.r=r});
+function sel(d){D.forEach(x=>{x.o.i.classList.toggle('sel',x==d);x.r.classList.toggle('sel',x==d)});
+ info.innerHTML=`<b>${d.n}. ${d.t}</b><dl><dt>Lokasi</dt><dd>${d.loc}</dd><dt>Pin / koneksi</dt><dd>${d.pin}</dd><dt>Fungsi</dt><dd>${d.f}</dd></dl>`;
+ goal={t:V(...d.pos),r:170}}
+// camera
+let th=.8,ph=1,rad=680,tg=V(15,20,30),goal=null,drag=null,pts=new Map(),pd=0;
+const views={p:{t:V(15,20,30),r:680,th:.8,ph:1},t:{t:V(15,0,30),r:820,th:0,ph:.02}};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=views[b.dataset.v];goal={t:v.t,r:v.r,th:v.th,ph:v.ph}});
+const cv=R.domElement;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);pd=0});
+cv.addEventListener('pointerup',e=>pts.delete(e.pointerId));cv.addEventListener('pointercancel',e=>pts.delete(e.pointerId));
+cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;const o=pts.get(e.pointerId);goal=null;
+ if(pts.size==1){th-=(e.clientX-o[0])*.007;ph=Math.min(1.5,Math.max(.02,ph-(e.clientY-o[1])*.007))}
+ pts.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pts.size==2){const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)rad=Math.min(900,Math.max(60,rad*pd/d));pd=d}});
+cv.addEventListener('wheel',e=>{e.preventDefault();goal=null;rad=Math.min(900,Math.max(60,rad*(1+e.deltaY*.001)))},{passive:false});
+function size(){const w=view.clientWidth,h=view.clientHeight;R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+// flow particles
+const fl=[];wp.forEach(p=>{for(let k=0;k<5;k++){const m=add(new T.SphereGeometry(2,8,8),M(0xffffff),0,0,0);fl.push({m,p,s:k/5})}});
+function at(p,s){let L=0;const ls=[];for(let i=0;i<p.length-1;i++){const l=p[i].distanceTo(p[i+1]);ls.push(l);L+=l}let d=s*L;for(let i=0;i<ls.length;i++){if(d<=ls[i])return p[i].clone().lerp(p[i+1],d/ls[i]);d-=ls[i]}return p[p.length-1]}
+const cI=document.getElementById('cI'),cP=document.getElementById('cP'),cF=document.getElementById('cF');
+const tmp=V(0,0,0);let last=performance.now();
+function loop(now){const dt=(now-last)/1000;last=now;
+ if(goal){tg.lerp(goal.t,.08);rad+=(goal.r-rad)*.08;if(goal.th!==undefined){th+=(goal.th-th)*.08;ph+=(goal.ph-ph)*.08}}
+ cam.position.set(tg.x+rad*Math.sin(ph)*Math.sin(th),tg.y+rad*Math.cos(ph),tg.z+rad*Math.sin(ph)*Math.cos(th));cam.lookAt(tg);
+ fish.forEach(f=>{f.a+=dt*.6;f.g.position.set(Math.cos(f.a)*f.r,f.y,Math.sin(f.a)*f.r);f.g.rotation.y=-f.a-Math.PI/2;f.tail.rotation.y=Math.sin(now*.008+f.a*3)*.5})
+ fl.forEach(f=>{f.m.visible=cF.checked;if(cF.checked){f.s=(f.s+dt*.12)%1;f.m.position.copy(at(f.p,f.s))}});
+ bub.forEach(b=>{b.s=(b.s+dt*b.v)%1;b.m.position.set(b.x+Math.sin(now*.004+b.z)*.8,b.y0+(b.y1-b.y0)*b.s,b.z)});glow.forEach(m=>m.material.opacity=.1+.08*Math.sin(now*.004));
+ const w=view.clientWidth,h=view.clientHeight;
+ lab.forEach(l=>{const v=cI.checked||l.k=='p',show=l.k=='p'?cP.checked:cI.checked;tmp.copy(l.pos).project(cam);
+  const vis=show&&tmp.z<1;l.e.style.display=vis?'block':'none';if(vis)l.e.style.transform=`translate(${(tmp.x*.5+.5)*w}px,${(-tmp.y*.5+.5)*h}px) translate(-50%,-50%)`});
+ R.render(scene,cam);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script></body></html>

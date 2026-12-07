@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Admin\AdminSummaryController;
 use App\Http\Controllers\Api\Admin\DeviceAdminController;
 use App\Http\Controllers\Api\Admin\PondAdminController;
+use App\Http\Controllers\Api\Admin\PushTestController;
 use App\Http\Controllers\Api\Admin\ThresholdAdminController;
 use App\Http\Controllers\Api\AlertController;
 use App\Http\Controllers\Api\AuthController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Api\DeviceReadingController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\PondController;
 use App\Http\Controllers\Api\PondReadingController;
+use App\Http\Controllers\Api\PushTokenController;
 use App\Http\Controllers\Api\ThresholdController;
 use App\Http\Controllers\Api\UserController;
 use Illuminate\Support\Facades\Route;
@@ -37,9 +39,14 @@ $registerApiRoutes = function (): void {
             Route::get('/thresholds', [ThresholdController::class, 'index']);
             Route::get('/alerts', [AlertController::class, 'index']);
             Route::patch('/alerts/{alert}/read', [AlertController::class, 'markAsRead']);
+
+            Route::post('/push-tokens', [PushTokenController::class, 'store']);
+            Route::delete('/push-tokens', [PushTokenController::class, 'destroy']);
         });
 
         Route::middleware('role:admin')->group(function (): void {
+            Route::post('admin/push/test', PushTestController::class);
+
             Route::apiResource('users', UserController::class);
             Route::apiResource('admin/ponds', PondAdminController::class);
             Route::apiResource('admin/devices', DeviceAdminController::class);

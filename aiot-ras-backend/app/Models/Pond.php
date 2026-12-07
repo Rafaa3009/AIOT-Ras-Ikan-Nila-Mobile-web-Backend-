@@ -18,6 +18,8 @@ class Pond extends Model
     protected $fillable = [
         'name',
         'location',
+        'latitude',
+        'longitude',
         'control_mode',
         'filtration_desired',
         'filtration_actual',
@@ -31,6 +33,8 @@ class Pond extends Model
     protected function casts(): array
     {
         return [
+            'latitude' => 'float',
+            'longitude' => 'float',
             'filtration_desired' => 'boolean',
             'filtration_actual' => 'boolean',
             'filtration_actual_at' => 'datetime',
@@ -71,5 +75,45 @@ class Pond extends Model
     public function activeAlerts(): HasMany
     {
         return $this->hasMany(Alert::class)->whereNull('resolved_at');
+    }
+
+    public function hasCoordinates(): bool
+    {
+        return $this->latitude !== null && $this->longitude !== null;
+    }
+
+    /**
+     * Tautan OpenStreetMap untuk kolam yang sudah memiliki koordinat.
+     */
+    public function mapUrl(): ?string
+    {
+        if (! $this->hasCoordinates()) {
+            return null;
+        }
+
+        $latitude = $this->formatCoordinate((float) $this->latitude);
+        $longitude = $this->formatCoordinate((float) $this->longitude);
+
+        return "https://www.openstreetmap.org/?mlat={$latitude}&mlon={$longitude}#map=17/{$latitude}/{$longitude}";
+    }
+
+    /**
+     * Label koordinat tanpa nol berlebih, misalnya "-6.55, 107.45".
+     */
+    public function coordinateLabel(): ?string
+    {
+        if (! $this->hasCoordinates()) {
+            return null;
+        }
+
+        return $this->formatCoordinate((float) $this->latitude)
+            .', '.$this->formatCoordinate((float) $this->longitude);
+    }
+
+    private function formatCoordinate(float $value): string
+    {
+        $trimmed = rtrim(rtrim(number_format($value, 7, '.', ''), '0'), '.');
+
+        return $trimmed === '' || $trimmed === '-' ? '0' : $trimmed;
     }
 }

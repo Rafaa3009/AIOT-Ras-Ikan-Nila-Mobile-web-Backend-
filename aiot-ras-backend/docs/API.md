@@ -63,6 +63,50 @@ curl.exe --get --silent --show-error `
   'http://127.0.0.1:8000/api/v1/ponds/<pond-id>/readings/series'
 ```
 
+## Koordinat kolam
+
+Kolam menyimpan `latitude` dan `longitude` opsional bertipe `decimal(10,7)`. Keduanya harus dikirim bersama atau dikosongkan bersama: `latitude` menerima -90 sampai 90, `longitude` -180 sampai 180, dan keduanya harus berupa angka. Field muncul sebagai angka atau `null` pada respons daftar/detail kolam dan dapat diubah admin lewat `POST`, `PUT`, atau `PATCH /api/v1/admin/ponds`. Petugas tidak memiliki akses tulis.
+
+```json
+{
+  "name": "Kolam Demo",
+  "location": "Blok A1",
+  "latitude": -6.55,
+  "longitude": 107.45,
+  "is_active": true
+}
+```
+
+Web admin menampilkan koordinat dan tautan **Buka di peta** ke OpenStreetMap hanya bila keduanya terisi. Koordinat kolam tidak ditampilkan di halaman publik.
+
+## Notifikasi push (FCM HTTP v1)
+
+Push nonaktif secara bawaan. Aktifkan hanya di environment deployment dengan `PUSH_ENABLED=true`, `FIREBASE_PROJECT_ID`, dan `FIREBASE_CREDENTIALS_PATH` (path berkas akun layanan di server). Jangan menaruh berkas kredensial atau isinya di repositori, log, atau respons API. Token akses OAuth diambil lewat `google/auth` dan di-cache sampai mendekati kedaluwarsa.
+
+Klien mendaftarkan token perangkat setelah login. `POST /api/v1/push-tokens` bersifat upsert: token yang sama tidak membuat baris baru, dan token yang sebelumnya milik pengguna lain dipindahkan ke pengguna yang sedang login. Nilai token tidak dikembalikan pada respons.
+
+```powershell
+$body = @{ token = '<token-perangkat-fcm>'; platform = 'android'; device_label = 'Ponsel Petugas' } | ConvertTo-Json -Compress
+curl.exe --silent --show-error -X POST `
+  -H 'Accept: application/json' -H 'Content-Type: application/json' `
+  -H "Authorization: Bearer $token" `
+  --data-raw $body http://127.0.0.1:8000/api/v1/push-tokens
+```
+
+`DELETE /api/v1/push-tokens` dengan body `{ "token": "<token-perangkat>" }` hanya menghapus token milik pengguna yang sedang login; token pengguna lain tidak terhapus dan keberadaannya tidak dilaporkan.
+
+Admin dapat menguji konfigurasi dengan `POST /api/v1/admin/push/test`. Endpoint mengirim notifikasi uji ke token milik admin sendiri dan mengembalikan `{ message, sent, failed }` tanpa token maupun kredensial.
+
+Saat peringatan **baru** terbuka dengan level `warning` atau `danger`, backend mengirim notifikasi ke seluruh pengguna aktif berperan admin/petugas yang memiliki token. Isi singkat berbahasa Indonesia, contoh `Kolam A: pH rendah, 6,1 (Bahaya)`; `data` hanya berisi `alert_id`, `pond_id`, dan `level`. Peringatan `danger` memakai prioritas tinggi. Tidak ada push saat peringatan ditutup, dan duplikat kolam+parameter+level ditahan selama `PUSH_COOLDOWN_MINUTES` (bawaan 10 menit). Token yang ditolak FCM (`UNREGISTERED`, `NOT_FOUND`, `INVALID_ARGUMENT`) dihapus otomatis.
+
+Jika `QUEUE_CONNECTION` bukan `sync`, jalankan worker agar job push dieksekusi:
+
+```powershell
+php artisan queue:work
+```
+
+Dengan `QUEUE_CONNECTION=sync`, job dijalankan setelah transaksi ingest commit. Kegagalan pengiriman push tidak menggagalkan `POST /api/v1/device/readings` (tetap 201).
+
 ## Autentikasi perangkat
 
 Admin membuat perangkat lewat API admin. Kunci perangkat yang diberikan saat pembuatan/rotasi harus disimpan aman. Ingest menggunakan `POST /api/v1/device/readings` dan header `X-Device-Key`; jangan masukkan nilai kunci ke dokumentasi atau log.

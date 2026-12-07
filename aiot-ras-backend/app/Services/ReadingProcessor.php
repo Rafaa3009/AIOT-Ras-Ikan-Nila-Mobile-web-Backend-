@@ -13,6 +13,10 @@ use Illuminate\Support\Facades\DB;
 
 class ReadingProcessor
 {
+    public function __construct(
+        protected AlertService $alertService
+    ) {}
+
     /**
      * Memproses penerimaan data pembacaan sensor dari perangkat IoT secara atomik.
      *
@@ -83,6 +87,8 @@ class ReadingProcessor
                             'triggered_at' => $recordedAt,
                         ]);
                         $activeAlerts->put($param, $newAlert);
+
+                        $this->alertService->notifyNewAlert($newAlert);
                     }
                 } else {
                     // Jika parameter kembali normal, tandai resolved_at

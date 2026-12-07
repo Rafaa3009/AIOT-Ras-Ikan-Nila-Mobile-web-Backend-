@@ -105,10 +105,19 @@ class PondAdminController extends Controller
      */
     private function payload(StorePondRequest|UpdatePondRequest $request): array
     {
-        return [
+        $payload = [
             'name' => $request->validated('name'),
             'location' => $request->validated('location'),
             'is_active' => $request->boolean('is_active'),
         ];
+
+        // Koordinat hanya diikutkan bila formulir memang mengirimkannya, agar
+        // pembaruan sebagian tidak menghapus koordinat yang sudah tersimpan.
+        if ($request->has('latitude') || $request->has('longitude')) {
+            $payload['latitude'] = $request->validated('latitude');
+            $payload['longitude'] = $request->validated('longitude');
+        }
+
+        return $payload;
     }
 }

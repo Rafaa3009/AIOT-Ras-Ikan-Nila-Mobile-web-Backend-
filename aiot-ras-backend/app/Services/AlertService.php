@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Jobs\SendAlertPush;
 use App\Models\Alert;
 use App\Support\TimeDisplay;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class AlertService
 {
@@ -39,6 +42,27 @@ class AlertService
             'worst_level' => $worstLevel,
             'alerts' => $alerts,
         ];
+    }
+
+    /**
+     * Jadwalkan push untuk peringatan yang BARU terbuka. Pengiriman dilakukan
+     * setelah transaksi ingest commit agar kegagalan push tidak membatalkannya.
+     */
+    public function notifyNewAlert(Alert $alert): void
+    {
+        if (! config('push.enabled')) {
+            return;
+        }
+
+        if (! in_array($alert->level, [Alert::LEVEL_WARNING, Alert::LEVEL_DANGER], true)) {
+            return;
+        }
+
+        try {
+            SendAlertPush::dispatch($alert->id)->afterCommit();
+        } catch (Throwable $exception) {
+            Log::warning('Gagal menjadwalkan push peringatan.', ['exception' => $exception::class]);
+        }
     }
 
     /**

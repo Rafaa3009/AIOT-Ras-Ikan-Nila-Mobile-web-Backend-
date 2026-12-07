@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Contracts\FcmAccessTokenProvider;
 use App\Contracts\GoogleIdTokenVerifier;
 use App\Services\GoogleAccessTokenVerifier;
+use App\Services\GoogleServiceAccountTokenProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -18,6 +20,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(GoogleIdTokenVerifier::class, GoogleAccessTokenVerifier::class);
+        $this->app->bind(FcmAccessTokenProvider::class, GoogleServiceAccountTokenProvider::class);
     }
 
     /**
