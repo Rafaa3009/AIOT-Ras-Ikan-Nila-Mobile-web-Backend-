@@ -57,7 +57,10 @@ class SendAlertPush implements ShouldQueue
             }
 
             $cooldownMinutes = max(1, (int) config('push.cooldown_minutes', 10));
-            $cooldownKey = "push:cooldown:{$alert->pond_id}:{$alert->parameter}:{$alert->level}";
+            $cooldownTarget = $alert->type === Alert::TYPE_DETECTION
+                ? 'detection:'.$alert->detection_label
+                : $alert->parameter;
+            $cooldownKey = "push:cooldown:{$alert->pond_id}:{$cooldownTarget}:{$alert->level}";
 
             if (! Cache::add($cooldownKey, true, now()->addMinutes($cooldownMinutes))) {
                 return;

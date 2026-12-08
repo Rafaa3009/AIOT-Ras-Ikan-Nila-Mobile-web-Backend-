@@ -77,6 +77,14 @@ class Pond extends Model
         return $this->hasMany(Alert::class)->whereNull('resolved_at');
     }
 
+    /**
+     * Riwayat deteksi kesehatan ikan (kamera kolam dan sampel).
+     */
+    public function detectionEvents(): HasMany
+    {
+        return $this->hasMany(DetectionEvent::class);
+    }
+
     public function hasCoordinates(): bool
     {
         return $this->latitude !== null && $this->longitude !== null;

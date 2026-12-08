@@ -153,6 +153,128 @@ Remove-Item Env:AIOT_DEVICE_KEY
 
 Parameter sensor opsional pada payload ingest: `ph`, `temperature`, `ammonia`, `turbidity`, `dissolved_oxygen`, `water_level`, dan `recorded_at`. Kirim minimal satu nilai sensor. Contoh nilai di atas hanya data ilustrasi, bukan batas aman.
 
+## Deteksi kamera
+
+Kamera kolam adalah **perangkat** dan memakai `X-Device-Key` yang sama dengan sensor. Ingest memakai limiter `device-ingest`; hasil deteksi adalah **dugaan awal**, bukan diagnosis. Konfirmasi kondisi ikan kepada petugas atau ahli.
+
+### Kontrak ingest
+
+`POST /api/v1/device/detections`
+
+```json
+{
+  "detected_at": "2026-12-09T08:00:00Z",
+  "source_mode": "kolam",
+  "model": { "name": "YOLOv8", "version": "1.0.0" },
+  "detections": [
+    { "label": "ikan_mati", "confidence": 0.92, "count": 2 },
+    { "label": "ikan_megap", "confidence": 0.71, "count": 3 }
+  ]
+}
+```
+
+- `detected_at` wajib ISO 8601 dan tidak boleh lebih dari `FISH_HEALTH_FUTURE_MINUTES` (default 5) menit di masa depan.
+- `source_mode` bernilai `kolam` (default) atau `sampel`.
+- `detections` maksimal `FISH_HEALTH_MAX_DETECTIONS` (default 50); `confidence` 0–1; `count` 1–1000; `label` maksimal 50 karakter.
+- Snapshot opsional hanya JPEG/PNG dengan ukuran maksimal `FISH_HEALTH_SNAPSHOT_MAX_KB` (default 5120 KB). Kirim sebagai `multipart/form-data`; `model` dan `detections` boleh berupa string JSON pada multipart.
+
+```powershell
+$env:AIOT_DEVICE_KEY = Read-Host 'Kunci perangkat kamera'
+$body = @{
+  detected_at = (Get-Date).ToUniversalTime().ToString('o')
+  source_mode = 'kolam'
+  model = @{ name = 'YOLOv8'; version = '1.0.0' }
+  detections = @(@{ label = 'ikan_mati'; confidence = 0.92; count = 2 })
+} | ConvertTo-Json -Depth 5 -Compress
+curl.exe --silent --show-error -X POST `
+  -H 'Accept: application/json' -H 'Content-Type: application/json' `
+  -H "X-Device-Key: $env:AIOT_DEVICE_KEY" --data-raw $body `
+  http://127.0.0.1:8000/api/v1/device/detections
+Remove-Item Env:AIOT_DEVICE_KEY
+```
+
+Multipart dengan snapshot:
+
+```powershell
+curl.exe --silent --show-error -X POST `
+  -H 'Accept: application/json' `
+  -H "X-Device-Key: $env:AIOT_DEVICE_KEY" `
+  -F "detected_at=$((Get-Date).ToUniversalTime().ToString('o'))" `
+  -F 'source_mode=kolam' `
+  -F 'model={"name":"YOLOv8","version":"1.0.0"}' `
+  -F 'detections=[{"label":"ikan_mati","confidence":0.92,"count":2}]' `
+  -F 'snapshot=@C:\data\kolam-01.jpg;type=image/jpeg' `
+  http://127.0.0.1:8000/api/v1/device/detections
+```
+
+### Katalog label
+
+Katalog berada di `config/fish_health.php`; menambah atau mengganti label tidak memerlukan perubahan kode. Label di luar katalog disimpan sebagai `tidak_dikenal` dan **tidak** membuat peringatan.
+
+| Kunci | Nama | Mode | Tingkat |
+|---|---|---|---|
+| `ikan_mati` | Ikan Mati | kolam | bahaya |
+| `ikan_megap` | Ikan Megap | kolam | waspada (naik ke bahaya bila DO terakhir di bawah ambang normal) |
+| `bintik_putih` | Bintik Putih | sampel | waspada |
+| `luka_borok` | Luka Borok | sampel | waspada |
+| `jamur_kapas` | Jamur Kapas | sampel | waspada |
+| `mata_menonjol` | Mata Menonjol | sampel | waspada |
+| `perut_membesar` | Perut Membesar | sampel | waspada |
+| `sirip_rusak` | Sirip Rusak | sampel | info |
+| `tidak_dikenal` | Tidak dikenal | — | info |
+
+### Aturan peringatan
+
+- Peringatan dibuat bila `confidence >= FISH_HEALTH_ALERT_MIN_CONFIDENCE` (default 0.6) **dan** tingkat efektif label minimal `waspada`. Label `info` dan `tidak_dikenal` tidak membuat peringatan.
+- Deteksi label yang sama pada kolam yang sama dalam `FISH_HEALTH_MERGE_WINDOW_MINUTES` (default 15) digabung: peringatan aktif diperbarui (`detection_count` dijumlahkan, `detection_last_seen_at` diperbarui), bukan dibuat baru.
+- Peringatan deteksi diselesaikan otomatis setelah `FISH_HEALTH_ALERT_RESOLVE_MINUTES` (default 30) tanpa deteksi baru. Penyelesaian diperiksa saat ingest berikutnya atau saat data deteksi dibaca.
+- Push memakai jalur `SendAlertPush` dan cooldown yang sama; kunci cooldown memakai label deteksi. Kegagalan push tidak menggagalkan penerimaan deteksi.
+
+### Endpoint baca
+
+- `GET /api/v1/ponds/{pond}/detections` — paginasi; filter `from`, `to`, `label`, `source_mode`, `per_page`.
+- `GET /api/v1/ponds/{pond}/detections/latest` — satu entri per label, total kemunculan, status sensor terakhir, dan maksimal tiga rekomendasi gabungan berlabel "Dugaan awal".
+- `GET /api/v1/ponds/{pond}/detections/{event}/snapshot` — hanya dengan token Sanctum dan hanya bila event milik kolam tersebut. Berkas disimpan pada disk privat; tidak ada URL publik.
+
+Semua endpoint baca memakai `auth:sanctum` + `throttle:api-user` untuk admin dan petugas.
+
+### Batasan dan privasi
+
+- Payload push tidak memuat koordinat, email, nama perangkat, token, atau jalur berkas. Data push hanya `alert_id`, `pond_id`, dan `level`.
+- Snapshot disimpan di `storage/app/private` dan diunduh melalui rute terautentikasi; jangan menyalin berkas ke `public/`.
+- Biaya komputasi deteksi (kamera/YOLO) berada di sisi perangkat; backend hanya menyimpan hasil dan snapshot.
+- Semua rekomendasi adalah dugaan awal. Jangan menambahkan nama obat atau dosis; arahkan konfirmasi ke petugas atau ahli.
+- Perintah `php artisan detections:prune --days=30` menghapus event dan snapshot lama; jadwal harian tidak dijalankan otomatis oleh tes.
+
+### Contoh respons ingest
+
+```json
+{
+  "message": "Deteksi kamera diterima.",
+  "pond_id": 1,
+  "device_id": 4,
+  "detected_at": "2026-12-09T08:00:00+00:00",
+  "received": 1,
+  "alerts_created": 1,
+  "alerts_merged": 0,
+  "snapshot_stored": false,
+  "events": [
+    {
+      "id": 12,
+      "label": "ikan_mati",
+      "label_name": "Ikan Mati",
+      "known": true,
+      "level": "bahaya",
+      "confidence": 0.92,
+      "count": 2,
+      "snapshot_available": false,
+      "alert_action": "created",
+      "alert_id": 7
+    }
+  ]
+}
+```
+
 ## Paginasi dan filter
 
 Rute daftar yang dipaginasi menerima `page` dan `per_page` (rentang yang diterima 1–100). Resource paginasi memakai `data`, `meta`, dan `links`. Filter disampaikan sebagai query string, misalnya `active`, `pond_id`, `role`, `search`, `parameter`, `from`, dan `to`, sesuai operasi dalam OpenAPI.

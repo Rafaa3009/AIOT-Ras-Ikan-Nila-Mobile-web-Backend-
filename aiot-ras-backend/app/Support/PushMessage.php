@@ -13,6 +13,10 @@ class PushMessage
      */
     public function forAlert(Alert $alert): array
     {
+        if ($alert->type === Alert::TYPE_DETECTION) {
+            return $this->forDetection($alert);
+        }
+
         $levelLabel = $alert->level === Alert::LEVEL_DANGER ? 'Bahaya' : 'Waspada';
         $pondName = $alert->pond?->name ?? 'Kolam';
         $parameterLabel = SensorParameter::label($alert->parameter);
@@ -28,6 +32,32 @@ class PushMessage
             'title' => "Peringatan {$levelLabel}",
             'body' => "{$pondName}: {$parameterLabel} {$direction}, {$value} ({$levelLabel})",
             'priority' => $isDanger ? 'high' : 'normal',
+            'data' => [
+                'alert_id' => (string) $alert->id,
+                'pond_id' => (string) $alert->pond_id,
+                'level' => (string) $alert->level,
+            ],
+        ];
+    }
+
+    /**
+     * Notifikasi peringatan deteksi. Tidak memuat koordinat, email, token,
+     * nama berkas, atau data pribadi lain.
+     *
+     * @return array{title: string, body: string, priority: string, data: array<string, string>}
+     */
+    private function forDetection(Alert $alert): array
+    {
+        $levelLabel = $alert->level === Alert::LEVEL_DANGER ? 'Bahaya' : 'Waspada';
+        $pondName = $alert->pond?->name ?? 'Kolam';
+        $label = FishHealthCatalog::describe((string) $alert->detection_label);
+        $labelName = (string) ($label['name'] ?? 'Tidak dikenal');
+        $count = max(1, (int) ($alert->detection_count ?? 1));
+
+        return [
+            'title' => "Peringatan {$levelLabel}",
+            'body' => "{$pondName}: terdeteksi {$labelName} ({$count} ikan) - dugaan awal",
+            'priority' => $alert->level === Alert::LEVEL_DANGER ? 'high' : 'normal',
             'data' => [
                 'alert_id' => (string) $alert->id,
                 'pond_id' => (string) $alert->pond_id,

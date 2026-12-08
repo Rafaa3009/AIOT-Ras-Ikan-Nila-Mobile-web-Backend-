@@ -52,4 +52,12 @@ class Device extends Model
     {
         return $this->hasMany(SensorReading::class);
     }
+
+    /**
+     * Deteksi kesehatan ikan yang dikirim perangkat kamera ini.
+     */
+    public function detectionEvents(): HasMany
+    {
+        return $this->hasMany(DetectionEvent::class);
+    }
 }

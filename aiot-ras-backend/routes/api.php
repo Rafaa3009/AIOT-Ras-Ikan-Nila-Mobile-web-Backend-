@@ -7,10 +7,12 @@ use App\Http\Controllers\Api\Admin\PushTestController;
 use App\Http\Controllers\Api\Admin\ThresholdAdminController;
 use App\Http\Controllers\Api\AlertController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DeviceDetectionController;
 use App\Http\Controllers\Api\DeviceReadingController;
 use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\PondController;
+use App\Http\Controllers\Api\PondDetectionController;
 use App\Http\Controllers\Api\PondReadingController;
 use App\Http\Controllers\Api\PushTokenController;
 use App\Http\Controllers\Api\ThresholdController;
@@ -26,6 +28,9 @@ $registerApiRoutes = function (): void {
     Route::post('/device/readings', [DeviceReadingController::class, 'store'])
         ->middleware(['auth.device', 'throttle:device-ingest']);
 
+    Route::post('/device/detections', [DeviceDetectionController::class, 'store'])
+        ->middleware(['auth.device', 'throttle:device-ingest']);
+
     Route::middleware(['auth:sanctum', 'throttle:api-user'])->group(function (): void {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
@@ -38,6 +43,9 @@ $registerApiRoutes = function (): void {
             Route::get('/ponds/{pond}/readings/series', [PondReadingController::class, 'series']);
             Route::get('/ponds/{pond}/summary', [PondReadingController::class, 'summary']);
             Route::get('/ponds/{pond}/forecast', [ForecastController::class, 'show']);
+            Route::get('/ponds/{pond}/detections/latest', [PondDetectionController::class, 'latest']);
+            Route::get('/ponds/{pond}/detections/{event}/snapshot', [PondDetectionController::class, 'snapshot']);
+            Route::get('/ponds/{pond}/detections', [PondDetectionController::class, 'index']);
             Route::get('/thresholds', [ThresholdController::class, 'index']);
             Route::get('/alerts', [AlertController::class, 'index']);
             Route::patch('/alerts/{alert}/read', [AlertController::class, 'markAsRead']);

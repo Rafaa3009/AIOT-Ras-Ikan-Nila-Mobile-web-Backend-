@@ -19,9 +19,17 @@ class Alert extends Model
 
     public const DIRECTION_HIGH = 'high';
 
+    public const TYPE_SENSOR = 'sensor';
+
+    public const TYPE_DETECTION = 'detection';
+
     protected $fillable = [
         'pond_id',
+        'type',
         'parameter',
+        'detection_label',
+        'detection_count',
+        'detection_last_seen_at',
         'level',
         'direction',
         'value',
@@ -35,6 +43,8 @@ class Alert extends Model
     {
         return [
             'value' => 'float',
+            'detection_count' => 'integer',
+            'detection_last_seen_at' => 'datetime',
             'triggered_at' => 'datetime',
             'resolved_at' => 'datetime',
             'read_at' => 'datetime',

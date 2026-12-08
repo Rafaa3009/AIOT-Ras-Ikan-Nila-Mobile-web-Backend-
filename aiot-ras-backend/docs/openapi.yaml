@@ -12,6 +12,7 @@ tags:
   - name: Health
   - name: Auth
   - name: Monitoring
+  - name: Detection
   - name: Admin
   - name: Device
   - name: Push
@@ -329,6 +330,93 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/Throttled' }
+  /api/v1/ponds/{pond}/detections:
+    get:
+      tags: [Detection]
+      summary: Riwayat deteksi kamera kolam
+      description: >
+        Daftar deteksi kesehatan ikan dari kamera kolam atau unggahan sampel.
+        Nama dan tingkat label berasal dari config/fish_health.php. Hasil deteksi
+        adalah DUGAAN AWAL, bukan diagnosis; konfirmasi ke petugas atau ahli.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/PondId' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PerPage' }
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+        - name: label
+          in: query
+          description: Kunci label katalog, misalnya ikan_mati atau tidak_dikenal.
+          schema: { type: string, maxLength: 50 }
+        - name: source_mode
+          in: query
+          schema: { type: string, enum: [kolam, sampel] }
+      responses:
+        '200':
+          description: Koleksi deteksi terpaginasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/DetectionEvent' }
+                  links: { type: object }
+                  meta: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/Throttled' }
+  /api/v1/ponds/{pond}/detections/latest:
+    get:
+      tags: [Detection]
+      summary: Ringkasan deteksi terbaru per label dan rekomendasi
+      description: >
+        Satu entri per label dari deteksi terbaru, total kemunculan, status
+        sensor terakhir, dan maksimal tiga saran gabungan. Setiap saran
+        berlabel "Dugaan awal" dan tidak boleh dianggap diagnosis.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/PondId' }
+      responses:
+        '200':
+          description: Ringkasan deteksi dan rekomendasi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DetectionLatestResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/Throttled' }
+  /api/v1/ponds/{pond}/detections/{event}/snapshot:
+    get:
+      tags: [Detection]
+      summary: Unduh snapshot deteksi privat
+      description: >
+        Berkas disimpan pada disk privat dan hanya dapat diunduh dengan token
+        pengguna yang sah. Tidak ada URL publik untuk snapshot.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/PondId' }
+        - name: event
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Berkas snapshot JPEG atau PNG
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            image/png:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/Throttled' }
   /api/v1/thresholds:
     get:
@@ -1022,6 +1110,47 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
         '429': { $ref: '#/components/responses/Throttled' }
         '500': { $ref: '#/components/responses/ServerError' }
+  /api/v1/device/detections:
+    post:
+      tags: [Device]
+      summary: Kirim hasil deteksi kamera dari perangkat
+      description: >
+        Perangkat kamera memakai header X-Device-Key dan limiter ingest yang
+        sama dengan pembacaan sensor. Payload JSON dapat memuat maksimal 50
+        deteksi. Snapshot opsional dapat dikirim sebagai multipart (JPEG/PNG)
+        dan disimpan pada disk privat. Label di luar katalog disimpan sebagai
+        `tidak_dikenal` dan tidak membuat peringatan.
+      security: [{ deviceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceDetectionWrite' }
+            example:
+              detected_at: '2026-12-09T08:00:00Z'
+              source_mode: kolam
+              model: { name: YOLOv8, version: '1.0.0' }
+              detections:
+                - { label: ikan_mati, confidence: 0.92, count: 2 }
+                - { label: ikan_megap, confidence: 0.71, count: 3 }
+          multipart/form-data:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/DeviceDetectionWrite' }
+                - type: object
+                  properties:
+                    snapshot: { type: string, format: binary, description: JPEG/PNG pada disk privat. }
+      responses:
+        '201':
+          description: Deteksi diterima dan diproses
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DetectionIngestResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/Throttled' }
+        '500': { $ref: '#/components/responses/ServerError' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1429,6 +1558,106 @@ components:
             platform: { type: string, enum: [android, ios, web] }
             device_label: { type: string, nullable: true }
             last_used_at: { type: string, format: date-time, nullable: true }
+    DeviceDetectionWrite:
+      type: object
+      required: [detected_at, model, detections]
+      properties:
+        detected_at: { type: string, format: date-time, description: Waktu UTC; tidak boleh lebih dari beberapa menit di masa depan. }
+        source_mode: { type: string, enum: [kolam, sampel], default: kolam }
+        model:
+          type: object
+          required: [name, version]
+          properties:
+            name: { type: string, maxLength: 100 }
+            version: { type: string, maxLength: 30 }
+        detections:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [label, confidence, count]
+            properties:
+              label: { type: string, maxLength: 50, description: Kunci katalog; label asing disimpan sebagai tidak_dikenal. }
+              confidence: { type: number, minimum: 0, maximum: 1 }
+              count: { type: integer, minimum: 1, maximum: 1000 }
+    DetectionEvent:
+      type: object
+      properties:
+        id: { type: integer }
+        pond_id: { type: integer }
+        device_id: { type: integer, nullable: true }
+        detected_at: { type: string, format: date-time }
+        source_mode: { type: string, enum: [kolam, sampel] }
+        label: { type: string }
+        label_name: { type: string }
+        known: { type: boolean }
+        mode: { type: string, nullable: true, enum: [kolam, sampel] }
+        level: { type: string, enum: [info, waspada, bahaya] }
+        confidence: { type: number }
+        count: { type: integer }
+        model_name: { type: string }
+        model_version: { type: string }
+        snapshot_available: { type: boolean }
+        snapshot_url: { type: string, nullable: true, description: Rute terautentikasi; tidak ada URL publik. }
+        created_at: { type: string, format: date-time, nullable: true }
+    DetectionIngestResponse:
+      type: object
+      properties:
+        message: { type: string }
+        pond_id: { type: integer }
+        device_id: { type: integer }
+        detected_at: { type: string, format: date-time }
+        received: { type: integer }
+        alerts_created: { type: integer }
+        alerts_merged: { type: integer }
+        snapshot_stored: { type: boolean }
+        events:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/DetectionEvent' }
+              - type: object
+                properties:
+                  alert_action: { type: string, nullable: true, enum: [created, merged] }
+                  alert_id: { type: integer, nullable: true }
+    DetectionLatestResponse:
+      type: object
+      properties:
+        pond_id: { type: integer }
+        generated_at: { type: string, format: date-time }
+        has_detections: { type: boolean }
+        labels:
+          type: array
+          items:
+            type: object
+            properties:
+              event_id: { type: integer }
+              label: { type: string }
+              label_name: { type: string }
+              known: { type: boolean }
+              mode: { type: string, nullable: true }
+              level: { type: string, enum: [info, waspada, bahaya] }
+              latest_detected_at: { type: string, format: date-time }
+              confidence: { type: number }
+              count: { type: integer }
+              total_count: { type: integer }
+              source_mode: { type: string, enum: [kolam, sampel] }
+              snapshot_available: { type: boolean }
+              snapshot_url: { type: string, nullable: true }
+        recommendations:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            properties:
+              code: { type: string, example: detection.megap_low_do }
+              level: { type: string, enum: [info, waspada, bahaya] }
+              label: { type: string, example: Dugaan awal }
+              message: { type: string }
+              reason: { type: string }
+              disclaimer: { type: string }
+        disclaimer: { type: string }
   responses:
     Unauthenticated:
       description: Kredensial tidak ada atau tidak berlaku

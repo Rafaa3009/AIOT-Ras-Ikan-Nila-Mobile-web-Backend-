@@ -22,6 +22,7 @@ class AuthorizationCoverageTest extends TestCase
         'POST api/v1/login',
         'POST api/v1/auth/google',
         'POST api/v1/device/readings',
+        'POST api/v1/device/detections',
     ];
 
     public function test_every_v1_route_requires_authorization_except_declared_public_entries(): void
@@ -112,6 +113,10 @@ class AuthorizationCoverageTest extends TestCase
             ->assertJsonPath('code', 'validation_error');
 
         $this->postJson('/api/v1/device/readings', ['ph' => 7.2])
+            ->assertUnauthorized()
+            ->assertJsonPath('code', 'unauthenticated');
+
+        $this->postJson('/api/v1/device/detections', [])
             ->assertUnauthorized()
             ->assertJsonPath('code', 'unauthenticated');
 

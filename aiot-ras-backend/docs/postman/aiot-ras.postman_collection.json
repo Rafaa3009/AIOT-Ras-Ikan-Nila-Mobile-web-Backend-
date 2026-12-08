@@ -9,7 +9,8 @@
     { "key": "token", "value": "" },
     { "key": "device_key", "value": "" },
     { "key": "pond_id", "value": "" },
-    { "key": "user_id", "value": "" }
+    { "key": "user_id", "value": "" },
+    { "key": "detection_id", "value": "" }
   ],
   "item": [
     {
@@ -128,6 +129,40 @@
       ]
     },
     {
+      "name": "Riwayat deteksi kolam",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/ponds/{{pond_id}}/detections?per_page=15&source_mode=kolam",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }]
+      }
+    },
+    {
+      "name": "Ringkasan deteksi kolam",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/ponds/{{pond_id}}/detections/latest",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }]
+      },
+      "response": [
+        {
+          "name": "200 dengan rekomendasi dugaan awal",
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\"pond_id\":1,\"generated_at\":\"2026-12-09T08:05:00+00:00\",\"has_detections\":true,\"labels\":[{\"event_id\":12,\"label\":\"ikan_mati\",\"label_name\":\"Ikan Mati\",\"known\":true,\"mode\":\"kolam\",\"level\":\"bahaya\",\"latest_detected_at\":\"2026-12-09T08:00:00+00:00\",\"confidence\":0.92,\"count\":2,\"total_count\":3,\"source_mode\":\"kolam\",\"snapshot_available\":true,\"snapshot_url\":\"http://127.0.0.1:8000/api/v1/ponds/1/detections/12/snapshot\"}],\"recommendations\":[{\"code\":\"detection.dead_high_ammonia\",\"level\":\"bahaya\",\"label\":\"Dugaan awal\",\"message\":\"Periksa filtrasi RAS dan pertimbangkan pembilasan sebagian air.\",\"reason\":\"Deteksi ikan mati disertai amonia di atas ambang normal. Ini dugaan awal; konfirmasi ke petugas atau ahli.\",\"disclaimer\":\"Ini adalah dugaan awal dari model deteksi, bukan diagnosis. Konfirmasi kondisi ikan secara langsung kepada petugas atau ahli sebelum mengambil tindakan.\"}],\"disclaimer\":\"Ini adalah dugaan awal dari model deteksi, bukan diagnosis. Konfirmasi kondisi ikan secara langsung kepada petugas atau ahli sebelum mengambil tindakan.\"}"
+        }
+      ]
+    },
+    {
+      "name": "Unduh snapshot deteksi",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/ponds/{{pond_id}}/detections/{{detection_id}}/snapshot",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }]
+      }
+    },
+    {
       "name": "Kirim pembacaan perangkat",
       "request": {
         "method": "POST",
@@ -135,6 +170,29 @@
         "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "X-Device-Key", "value": "{{device_key}}" }],
         "body": { "mode": "raw", "raw": "{\n  \"ph\": 7.2,\n  \"temperature\": 28.0\n}", "options": { "raw": { "language": "json" } } }
       }
+    },
+    {
+      "name": "Kirim deteksi perangkat",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/api/v1/device/detections",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }, { "key": "X-Device-Key", "value": "{{device_key}}" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"detected_at\": \"<waktu-utc-iso-8601>\",\n  \"source_mode\": \"kolam\",\n  \"model\": { \"name\": \"YOLOv8\", \"version\": \"1.0.0\" },\n  \"detections\": [\n    { \"label\": \"ikan_mati\", \"confidence\": 0.92, \"count\": 2 },\n    { \"label\": \"ikan_megap\", \"confidence\": 0.71, \"count\": 3 }\n  ]\n}",
+          "options": { "raw": { "language": "json" } }
+        }
+      },
+      "response": [
+        {
+          "name": "201 diterima",
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+          "body": "{\"message\":\"Deteksi kamera diterima.\",\"pond_id\":1,\"device_id\":4,\"detected_at\":\"2026-12-09T08:00:00+00:00\",\"received\":2,\"alerts_created\":1,\"alerts_merged\":0,\"snapshot_stored\":false,\"events\":[{\"id\":12,\"label\":\"ikan_mati\",\"label_name\":\"Ikan Mati\",\"known\":true,\"level\":\"bahaya\",\"confidence\":0.92,\"count\":2,\"snapshot_available\":false,\"alert_action\":\"created\",\"alert_id\":7}]}"
+        }
+      ]
     },
     {
       "name": "Daftarkan token push",
