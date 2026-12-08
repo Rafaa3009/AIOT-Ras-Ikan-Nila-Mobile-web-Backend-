@@ -134,6 +134,184 @@
         </div>
     </div>
 
+    <!-- Kartu Prediksi AI (kerangka Blade; data diambil lewat JS) -->
+    @php
+    $forecastDecimals = [];
+    foreach (\App\Support\SensorParameter::all() as $forecastParam) {
+        $forecastDecimals[$forecastParam] = \App\Support\SensorParameter::decimals($forecastParam);
+    }
+    @endphp
+    <section id="forecast-card"
+             data-forecast-card
+             data-forecast-url="{{ url('/api/v1/ponds/'.$pond->id.'/forecast') }}"
+             data-forecast-decimals="{{ json_encode($forecastDecimals) }}"
+             class="mb-8 bg-surface border border-border rounded-2xl p-5 shadow-2xs"
+             aria-labelledby="forecast-title">
+        <div class="mb-4 flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
+            <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-tint text-primary">
+                        <x-icon name="activity" size="w-5 h-5" />
+                    </span>
+                    <h3 id="forecast-title" class="text-base font-bold text-text">Prediksi AI</h3>
+                </div>
+                <p class="mt-1 text-xs text-muted">
+                    Perkiraan beberapa jam ke depan untuk membantu pemantauan. Angka pada kartu ini adalah
+                    <strong>perkiraan</strong>, bukan kepastian.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex rounded-xl border border-border p-0.5 bg-surface-alt text-xs" role="group" aria-label="Tampilan prediksi">
+                    <button type="button" data-forecast-view="chart" aria-pressed="true"
+                            class="min-h-11 rounded-lg bg-surface px-3 font-semibold text-text shadow-2xs transition duration-150">
+                        Grafik
+                    </button>
+                    <button type="button" data-forecast-view="table" aria-pressed="false"
+                            class="min-h-11 rounded-lg px-3 text-muted transition duration-150 hover:text-text">
+                        Tabel
+                    </button>
+                </div>
+
+                <button type="button" data-forecast-refresh
+                        class="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface-alt px-3 text-xs font-semibold text-text transition duration-150 hover:bg-surface focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60">
+                    <x-icon name="refresh" size="w-4 h-4" />
+                    <span data-forecast-refresh-label>Segarkan</span>
+                </button>
+            </div>
+        </div>
+
+        <p data-forecast-status role="status" aria-live="polite" class="mb-3 text-xs text-muted">
+            Memuat prediksi…
+        </p>
+
+        <div data-forecast-loading class="space-y-3" aria-hidden="true">
+            <div class="h-4 w-40 rounded bg-surface-alt motion-safe:animate-pulse"></div>
+            <div class="h-24 w-full rounded-xl bg-surface-alt motion-safe:animate-pulse"></div>
+        </div>
+
+        <div data-forecast-error hidden style="display: none" role="alert"
+             class="flex flex-col gap-2 rounded-xl border border-danger/40 bg-danger-bg px-3 py-2 text-xs text-danger-on sm:flex-row sm:items-center sm:justify-between">
+            <span class="flex items-center gap-1.5">
+                <x-icon name="alert-triangle" size="w-4 h-4" class="text-danger" />
+                <span data-forecast-error-text>Prediksi gagal dimuat.</span>
+            </span>
+            <button type="button" data-forecast-retry
+                    class="inline-flex min-h-11 items-center justify-center rounded-xl border border-danger/40 px-3 font-semibold text-danger-on transition duration-150 hover:bg-surface/50">
+                Coba lagi
+            </button>
+        </div>
+
+        <div data-forecast-empty hidden style="display: none"
+             class="rounded-xl border border-dashed border-border bg-surface-alt/50 px-4 py-6 text-center">
+            <span class="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-primary-tint text-primary">
+                <x-icon name="clock" size="w-5 h-5" />
+            </span>
+            <p data-forecast-empty-title class="text-sm font-semibold text-text">Data belum cukup</p>
+            <p data-forecast-empty-text class="mt-1 text-xs text-muted">Prediksi membutuhkan lebih banyak pembacaan sensor.</p>
+            <span data-forecast-empty-chip class="mt-3 inline-flex"></span>
+        </div>
+
+        <div data-forecast-content hidden style="display: none">
+            <div class="mb-4 rounded-xl border border-border bg-surface-alt/40 p-4">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
+                    <span data-forecast-summary-chip class="inline-flex"></span>
+                    <span>Dibuat <span data-forecast-generated class="font-tabular text-text">—</span></span>
+                    <span aria-hidden="true">•</span>
+                    <span>Model <span data-forecast-model class="font-medium text-text">—</span></span>
+                </div>
+                <p data-forecast-status-reason hidden style="display: none" class="mt-2 text-xs text-muted"></p>
+                <p data-forecast-disclaimer class="mt-2 text-xs text-muted"></p>
+            </div>
+
+            <div data-forecast-threshold-note hidden style="display: none"
+                 class="mb-4 flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning-bg px-3 py-2 text-xs text-warning-on sm:flex-row sm:items-center sm:justify-between">
+                <span class="flex items-center gap-1.5">
+                    <x-icon name="alert-triangle" size="w-4 h-4" class="text-warning" />
+                    <span data-forecast-threshold-text>Ambang batas belum diatur.</span>
+                </span>
+                @if(auth()->user()?->isAdmin())
+                    <a data-forecast-threshold-link href="{{ route('web.admin.thresholds') }}" hidden style="display: none"
+                       class="inline-flex min-h-11 items-center justify-center rounded-xl border border-warning/40 px-3 font-semibold text-warning-on transition duration-150 hover:bg-surface/50">
+                        Atur ambang batas
+                    </a>
+                @endif
+            </div>
+
+            <div data-forecast-chart-view>
+                <div data-forecast-parameters class="grid grid-cols-1 gap-4 lg:grid-cols-2"></div>
+            </div>
+
+            <div data-forecast-table-view hidden style="display: none" class="overflow-x-auto">
+                <table class="w-full text-left text-xs text-text table-stack">
+                    <caption class="sr-only">Tabel perkiraan nilai parameter beberapa jam ke depan</caption>
+                    <thead class="bg-surface-alt text-xs text-muted">
+                        <tr>
+                            <th scope="col" class="px-3 py-2 font-semibold">Parameter</th>
+                            <th scope="col" class="px-3 py-2 font-semibold">Waktu (WIB)</th>
+                            <th scope="col" class="px-3 py-2 text-right font-semibold">Perkiraan</th>
+                            <th scope="col" class="px-3 py-2 text-right font-semibold">Batas bawah</th>
+                            <th scope="col" class="px-3 py-2 text-right font-semibold">Batas atas</th>
+                        </tr>
+                    </thead>
+                    <tbody data-forecast-table-body class="divide-y divide-border"></tbody>
+                </table>
+            </div>
+
+            <div data-forecast-recommendations-wrap hidden style="display: none" class="mt-5">
+                <h4 class="mb-2 text-sm font-bold text-text">Rekomendasi Tindakan</h4>
+                <ul data-forecast-recommendations class="space-y-2"></ul>
+            </div>
+        </div>
+
+        <p class="mt-4 border-t border-border pt-3 text-xs text-muted">
+            <strong>Perkiraan</strong>, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum bertindak.
+            Data prediksi dapat berasal dari simulasi bila perangkat belum mengirim data nyata.
+        </p>
+
+        {{-- Templat chip/ikon agar JavaScript memakai token dan ikon yang sama dengan Blade. --}}
+        <div hidden aria-hidden="true">
+            <template data-forecast-chip="ok"><x-status-chip status="ok" /></template>
+            <template data-forecast-chip="info"><x-status-chip status="info" /></template>
+            <template data-forecast-chip="warning"><x-status-chip status="warning" /></template>
+            <template data-forecast-chip="danger"><x-status-chip status="danger" /></template>
+            <template data-forecast-chip="data_tidak_cukup"><x-status-chip status="data_tidak_cukup" /></template>
+            <template data-forecast-chip="ambang_belum_diatur"><x-status-chip status="ambang_belum_diatur" /></template>
+
+            @foreach(\App\Support\SensorParameter::all() as $forecastParam)
+                <template data-forecast-param-icon="{{ $forecastParam }}">
+                    <x-icon :name="\App\Support\SensorParameter::icon($forecastParam)" size="w-5 h-5" />
+                </template>
+            @endforeach
+
+            <template data-forecast-trend="up">
+                <span class="inline-flex items-center gap-1 text-xs font-semibold text-text">
+                    <x-icon name="arrow-up" size="w-4 h-4" />
+                    <span>Naik</span>
+                </span>
+            </template>
+            <template data-forecast-trend="down">
+                <span class="inline-flex items-center gap-1 text-xs font-semibold text-text">
+                    <x-icon name="arrow-down" size="w-4 h-4" />
+                    <span>Turun</span>
+                </span>
+            </template>
+            <template data-forecast-trend="stable">
+                <span class="inline-flex items-center gap-1 text-xs font-semibold text-text">
+                    <x-icon name="minus" size="w-4 h-4" />
+                    <span>Stabil</span>
+                </span>
+            </template>
+
+            <template data-forecast-anomaly>
+                <span class="inline-flex items-center gap-1 rounded-full border border-warning bg-warning-bg px-2 py-0.5 text-xs font-medium text-warning-on">
+                    <x-icon name="alert-triangle" size="w-4 h-4" />
+                    <span data-forecast-anomaly-text>Anomali</span>
+                </span>
+            </template>
+        </div>
+    </section>
+
     <!-- Grafik Interaktif Time-Series (Chart.js via Alpine.js) -->
     <div class="mb-8 bg-surface border border-border rounded-2xl p-5 shadow-2xs"
          x-data="{

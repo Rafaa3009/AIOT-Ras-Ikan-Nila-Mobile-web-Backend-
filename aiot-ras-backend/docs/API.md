@@ -272,6 +272,16 @@ Ambang batas **tidak** disalin ke config; nilainya selalu dibaca dari tabel `thr
 - Status parameter bisa `ambang_belum_diatur`; respons tingkat atas memakai status yang sama bila semua parameter yang diminta belum punya ambang.
 - Butuh token Sanctum dengan peran `admin` atau `petugas`; tanpa token `401`, kolam tidak ada `404`.
 
+### Kartu Prediksi AI di web
+
+Halaman **Detail Kolam** web menampilkan kartu “Prediksi AI” yang mengambil data dari endpoint ini memakai sesi web (bukan token di `localStorage`). Kerangka kartu dirender Blade; modul `resources/js/forecast-card.js` hanya diunduh lewat potongan terpisah bila halaman memuat `[data-forecast-card]`, sehingga halaman lain tidak memuat kode prediksi. Tombol **Segarkan** mengambil ulang data tanpa memuat ulang halaman dan dikunci selama permintaan berjalan.
+
+Kartu menampilkan status tingkat atas (ikon + kata), waktu dibuat dalam WIB, nama/versi model, disclaimer bahwa hasil adalah **perkiraan**, nilai terkini dan perkiraan akhir horizon per parameter, arah tren (naik/turun/stabil), perkiraan waktu melewati ambang, serta penanda anomali. Rekomendasi dibatasi maksimal tiga dengan tingkat `info`, `warning`, atau `danger`. Tampilan grafik dapat diganti menjadi tabel alternatif yang dapat ditumpuk di layar sempit; grafik memakai garis putus-putus untuk nilai perkiraan dan pita ketidakpastian.
+
+Keadaan yang ditangani: memuat, `data_tidak_cukup` (pesan jelas tanpa angka palsu), `ambang_belum_diatur` (admin mendapat tautan ke halaman ambang; petugas hanya melihat pesan), galat jaringan/`401`/`403`/`500` (pesan ramah dan tombol coba lagi; `401` mengarahkan ke halaman masuk), serta kolam tanpa pembacaan.
+
+Batasan: hasil adalah perkiraan statistik, bukan kepastian. Bila perangkat belum mengirim data nyata, data dapat berasal dari simulasi; kartu tidak menampilkan klaim akurasi. Verifikasi tampilan di peramban sungguhan dan pada layar sangat sempit belum dijalankan pada perubahan ini.
+
 ### Contoh permintaan
 
 ```powershell

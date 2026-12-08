@@ -541,3 +541,16 @@ Alpine.start();
             if (status) status.textContent = 'Notifikasi browser tidak dapat dimuat.';
         });
 })();
+
+// Kartu Prediksi AI hanya ada di Detail Kolam. Modul diunduh dari potongan
+// terpisah supaya halaman lain tidak memuat kode prediksi.
+(() => {
+    if (!document.querySelector('[data-forecast-card]')) return;
+
+    import('./forecast-card')
+        .then((module) => module.initForecastCard())
+        .catch(() => {
+            const status = document.querySelector('[data-forecast-status]');
+            if (status) status.textContent = 'Prediksi tidak dapat dimuat. Muat ulang halaman ini.';
+        });
+})();

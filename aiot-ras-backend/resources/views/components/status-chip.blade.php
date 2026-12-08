@@ -17,6 +17,26 @@ $config = match($normalized) {
         'icon'  => 'alert-triangle',
         'class' => 'bg-warning-bg text-warning-on border border-warning',
     ],
+    'info' => [
+        'label' => 'Info',
+        'icon'  => 'info',
+        'class' => 'bg-primary-tint text-primary border border-primary',
+    ],
+    'ok' => [
+        'label' => 'Prediksi tersedia',
+        'icon'  => 'check-circle',
+        'class' => 'bg-primary-tint text-primary border border-primary',
+    ],
+    'data_tidak_cukup' => [
+        'label' => 'Data belum cukup',
+        'icon'  => 'clock',
+        'class' => 'bg-offline-bg text-offline-on border border-offline',
+    ],
+    'ambang_belum_diatur' => [
+        'label' => 'Ambang belum diatur',
+        'icon'  => 'alert-triangle',
+        'class' => 'bg-warning-bg text-warning-on border border-warning',
+    ],
     'offline' => [
         'label' => 'Offline',
         'icon'  => 'wifi-off',
