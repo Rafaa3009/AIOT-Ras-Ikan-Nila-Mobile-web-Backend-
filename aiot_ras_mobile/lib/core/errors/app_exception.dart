@@ -86,6 +86,14 @@ class ServerException extends AppException {
   ]) : super(code: code ?? 'server_error');
 }
 
+/// Format respons server tidak sesuai kontrak yang diharapkan.
+class InvalidResponseException extends AppException {
+  const InvalidResponseException([
+    super.message = 'Format data dari server tidak dikenali.',
+    String? code,
+  ]) : super(code: code ?? 'invalid_response');
+}
+
 /// Galat tak terduga lainnya.
 class UnknownException extends AppException {
   const UnknownException([

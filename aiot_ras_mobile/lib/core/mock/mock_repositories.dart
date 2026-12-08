@@ -2,6 +2,8 @@ import '../../features/alerts/data/alert_model.dart';
 import '../../features/alerts/data/alert_repository.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/data/user_model.dart';
+import '../../features/pond/data/forecast_model.dart';
+import '../../features/pond/data/forecast_repository.dart';
 import '../../features/pond/data/pond_model.dart';
 import '../../features/pond/data/pond_repository.dart';
 import '../../features/readings/data/reading_model.dart';
@@ -232,6 +234,124 @@ class MockReadingRepository implements ReadingRepository {
       ThresholdModel(id: 5, parameter: 'water_level', label: 'Level Air', unit: '%', normalMin: 70.0, normalMax: null, dangerMin: 50.0, dangerMax: null),
       ThresholdModel(id: 6, parameter: 'dissolved_oxygen', label: 'Oksigen Terlarut (DO)', unit: 'mg/L', normalMin: 5.0, normalMax: null, dangerMin: 3.0, dangerMax: null),
     ];
+  }
+}
+
+class MockForecastRepository implements ForecastRepository {
+  @override
+  Future<ForecastResponse> getForecast(int pondId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    final now = DateTime.now().toUtc();
+
+    Map<String, dynamic> prediction(double start, double step, double band) {
+      final points = <Map<String, dynamic>>[];
+      for (var i = 1; i <= 12; i++) {
+        final value = start + step * i;
+        points.add({
+          'at': now.add(Duration(minutes: 30 * i)).toIso8601String(),
+          'value': double.parse(value.toStringAsFixed(2)),
+          'lower': double.parse((value - band).toStringAsFixed(2)),
+          'upper': double.parse((value + band).toStringAsFixed(2)),
+        });
+      }
+      return {
+        'predictions': points,
+        'uncertainty': band,
+        'threshold_eta': <String, dynamic>{},
+        'anomaly': {'is_anomaly': false, 'score': 0.3, 'kind': null},
+      };
+    }
+
+    final ph = prediction(7.15, 0.01, 0.08);
+    final temperature = prediction(28.4, 0.12, 0.2)
+      ..['status'] = 'warning'
+      ..['trend'] = 'up'
+      ..['trend_per_hour'] = 0.24
+      ..['threshold_eta'] = {
+        'normal_max': {
+          'value': 32.0,
+          'in_hours': 3.5,
+          'at': now.add(const Duration(hours: 3, minutes: 30)).toIso8601String(),
+          'direction': 'high',
+        },
+      };
+    final ammonia = prediction(0.025, 0.0, 0.002);
+    final turbidity = prediction(22.5, 0.2, 1.2);
+    final dissolvedOxygen = prediction(6.2, -0.05, 0.15);
+    final waterLevel = prediction(82.0, 0.1, 0.8);
+
+    return ForecastResponse.fromJson({
+      'pond_id': pondId,
+      'generated_at': now.toIso8601String(),
+      'status': 'ok',
+      'status_reason': null,
+      'model': {
+        'name': 'Holt Linear',
+        'version': '2.0',
+        'method': 'holt_damped_per_parameter',
+      },
+      'horizon_hours': 6,
+      'step_minutes': 30,
+      'parameters': {
+        'ph': {
+          'label': 'pH',
+          'unit': 'pH',
+          'current': 7.15,
+          'status': 'normal',
+          'trend': 'stable',
+          ...ph,
+        },
+        'temperature': {
+          'label': 'Suhu',
+          'unit': '°C',
+          'current': 28.4,
+          'trend': 'up',
+          ...temperature,
+        },
+        'ammonia': {
+          'label': 'Amonia',
+          'unit': 'mg/L',
+          'current': 0.025,
+          'status': 'normal',
+          'trend': 'stable',
+          ...ammonia,
+        },
+        'turbidity': {
+          'label': 'Kekeruhan',
+          'unit': 'NTU',
+          'current': 22.5,
+          'status': 'normal',
+          'trend': 'up',
+          ...turbidity,
+        },
+        'dissolved_oxygen': {
+          'label': 'Oksigen Terlarut (DO)',
+          'unit': 'mg/L',
+          'current': 6.2,
+          'status': 'normal',
+          'trend': 'down',
+          ...dissolvedOxygen,
+        },
+        'water_level': {
+          'label': 'Level Air',
+          'unit': '%',
+          'current': 82.0,
+          'status': 'normal',
+          'trend': 'up',
+          ...waterLevel,
+        },
+      },
+      'recommendations': [
+        {
+          'code': 'forecast.warning.temperature.high',
+          'level': 'warning',
+          'message': 'Periksa naungan dan sirkulasi agar suhu kolam turun.',
+          'reason': 'Suhu diperkirakan naik di atas 32 °C dalam ±3,5 jam.',
+        },
+      ],
+      'disclaimer':
+          'Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan.',
+    });
   }
 }
 

@@ -16,6 +16,7 @@ import '../../features/auth/data/google_id_token_provider.dart';
 import '../../features/auth/data/google_sign_in_id_token_provider.dart';
 import '../../features/auth/data/user_model.dart';
 import '../../features/auth/screens/login_screen.dart';
+import '../../features/pond/data/forecast_repository.dart';
 import '../../features/pond/data/pond_repository.dart';
 import '../../features/readings/data/reading_repository.dart';
 
@@ -61,6 +62,11 @@ final pondRepositoryProvider = Provider<PondRepository>((ref) {
 final readingRepositoryProvider = Provider<ReadingRepository>((ref) {
   if (AppConstants.useMock) return MockReadingRepository();
   return ReadingRepositoryImpl(ref.watch(apiClientProvider));
+});
+
+final forecastRepositoryProvider = Provider<ForecastRepository>((ref) {
+  if (AppConstants.useMock) return MockForecastRepository();
+  return ForecastRepositoryImpl(ref.watch(apiClientProvider));
 });
 
 final alertRepositoryProvider = Provider<AlertRepository>((ref) {

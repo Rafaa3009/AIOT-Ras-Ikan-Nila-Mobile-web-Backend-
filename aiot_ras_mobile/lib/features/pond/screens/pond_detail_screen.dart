@@ -20,6 +20,8 @@ import '../../readings/data/reading_model.dart';
 import '../../readings/reading_providers.dart';
 import '../../readings/screens/history_screen.dart';
 import '../data/pond_model.dart';
+import '../forecast_providers.dart';
+import '../widgets/forecast_section.dart';
 
 enum _DetailRange { hours6, hours24, days7 }
 
@@ -76,6 +78,7 @@ class _PondDetailScreenState extends ConsumerState<PondDetailScreen> {
     setState(() => _sparklineFrom = _computeFrom());
     ref.invalidate(latestReadingProvider(widget.pond.id));
     ref.invalidate(thresholdsProvider);
+    ref.invalidate(forecastProvider(widget.pond.id));
     await ref.read(latestReadingProvider(widget.pond.id).future);
   }
 
@@ -265,6 +268,8 @@ class _PondDetailScreenState extends ConsumerState<PondDetailScreen> {
                         );
                       },
                     ),
+                    const SizedBox(height: 16),
+                    ForecastSection(pondId: widget.pond.id),
                   ],
                 ),
               );

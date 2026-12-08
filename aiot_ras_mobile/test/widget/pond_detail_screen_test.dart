@@ -1,4 +1,6 @@
 import 'package:aiot_ras_mobile/features/pond/data/pond_model.dart';
+import 'package:aiot_ras_mobile/features/pond/data/forecast_model.dart';
+import 'package:aiot_ras_mobile/features/pond/forecast_providers.dart';
 import 'package:aiot_ras_mobile/features/pond/screens/pond_detail_screen.dart';
 import 'package:aiot_ras_mobile/features/readings/data/reading_model.dart';
 import 'package:aiot_ras_mobile/features/readings/data/threshold_model.dart';
@@ -51,6 +53,14 @@ void main() {
             ),
             thresholdsProvider.overrideWith(
               (ref) => Future.value(const <ThresholdModel>[]),
+            ),
+            forecastProvider(_pond.id).overrideWith(
+              (ref) => Future.value(
+                const ForecastResponse(
+                  status: ForecastStatuses.dataTidakCukup,
+                  statusReason: 'Belum cukup data untuk pengujian tata letak.',
+                ),
+              ),
             ),
           ],
           child: MaterialApp(
