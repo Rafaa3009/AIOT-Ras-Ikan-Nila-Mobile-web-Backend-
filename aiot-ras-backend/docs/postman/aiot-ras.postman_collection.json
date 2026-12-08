@@ -110,6 +110,24 @@
       "request": { "method": "GET", "url": "{{base_url}}/api/v1/ponds/{{pond_id}}/readings/series?parameter=ph&bucket=hour", "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }] }
     },
     {
+      "name": "Prediksi kolam",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/ponds/{{pond_id}}/forecast?horizon_hours=6&parameters[]=ph&parameters[]=temperature",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{token}}" }]
+      },
+      "response": [
+        {
+          "name": "200 data cukup",
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "json",
+          "header": [{ "key": "Content-Type", "value": "application/json" }],
+                             "body":  "{\"pond_id\":1,\"generated_at\":\"2026-12-08T12:00:00+00:00\",\"status\":\"ok\",\"status_reason\":null,\"model\":{\"name\":\"Holt Linear\",\"version\":\"1.0\",\"method\":\"holt_linear_trend\"},\"horizon_hours\":6,\"step_minutes\":30,\"parameters\":{\"ph\":{\"label\":\"pH\",\"unit\":\"pH\",\"current\":7.4,\"status\":\"normal\",\"direction\":null,\"points\":48,\"reason\":null,\"predictions\":[{\"at\":\"2026-12-08T12:30:00+00:00\",\"value\":7.41,\"lower\":7.33,\"upper\":7.49}],\"uncertainty\":0.11,\"trend\":\"up\",\"trend_per_hour\":0.02,\"threshold_eta\":{\"normal_min\":null,\"normal_max\":{\"value\":8.5,\"in_hours\":2.5,\"at\":\"2026-12-08T14:30:00+00:00\",\"direction\":\"high\"},\"danger_min\":null,\"danger_max\":null},\"anomaly\":{\"is_anomaly\":false,\"score\":0.4,\"kind\":null}}},\"recommendations\":[{\"code\":\"forecast.warning.ph.high\",\"level\":\"warning\",\"message\":\"Periksa pH dan kurangi sumber basa; lakukan penggantian air bertahap.\",\"reason\":\"pH diperkirakan naik di atas 8,5 pH dalam ±2,5 jam.\",\"disclaimer\":\"Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan.\"}],\"disclaimer\":\"Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan.\"}"
+        }
+      ]
+    },
+    {
       "name": "Kirim pembacaan perangkat",
       "request": {
         "method": "POST",

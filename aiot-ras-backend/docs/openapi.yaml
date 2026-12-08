@@ -254,6 +254,76 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/Throttled' }
+  /api/v1/ponds/{pond}/forecast:
+    get:
+      tags: [Monitoring]
+      summary: Prediksi parameter kolam (perkiraan)
+      description: >
+        Prediksi statistik sederhana (Holt linear trend) untuk beberapa jam ke
+        depan, perkiraan waktu melewati ambang, deteksi anomali, dan maksimal
+        tiga rekomendasi. Semua nilai adalah PERKIRAAN, bukan kepastian.
+        Konfirmasi kondisi kolam secara langsung sebelum bertindak.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/PondId' }
+        - name: horizon_hours
+          in: query
+          description: Batas atas horizon dari config/forecast.php (default 6 jam).
+          schema: { type: integer, minimum: 1, maximum: 6, default: 6 }
+        - name: parameters
+          in: query
+          style: form
+          explode: true
+          description: Parameter yang diprediksi; kosong berarti semua parameter.
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/SensorParameter' }
+      responses:
+        '200':
+          description: Hasil prediksi, ETA ambang, anomali, dan rekomendasi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ForecastResponse' }
+              example:
+                pond_id: 1
+                generated_at: '2026-12-08T12:00:00+00:00'
+                status: ok
+                status_reason: null
+                model: { name: Holt Linear, version: '1.0', method: holt_linear_trend }
+                horizon_hours: 6
+                step_minutes: 30
+                parameters:
+                  ph:
+                    label: pH
+                    unit: pH
+                    current: 7.4
+                    status: normal
+                    direction: null
+                    points: 48
+                    reason: null
+                    predictions:
+                      - { at: '2026-12-08T12:30:00+00:00', value: 7.41, lower: 7.33, upper: 7.49 }
+                    uncertainty: 0.11
+                    trend: up
+                    trend_per_hour: 0.02
+                    threshold_eta:
+                      normal_min: null
+                      normal_max: { value: 8.5, in_hours: 2.5, at: '2026-12-08T14:30:00+00:00', direction: high }
+                      danger_min: null
+                      danger_max: null
+                    anomaly: { is_anomaly: false, score: 0.4, kind: null }
+                recommendations:
+                  - code: forecast.warning.ph.high
+                    level: warning
+                    message: Periksa pH dan kurangi sumber basa; lakukan penggantian air bertahap.
+                    reason: pH diperkirakan naik di atas 8,5 pH dalam ±2,5 jam.
+                    disclaimer: Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan.
+                disclaimer: Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan.
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/Throttled' }
   /api/v1/thresholds:
     get:
       tags: [Monitoring]
@@ -1088,6 +1158,92 @@ components:
         normal_max: { type: number, nullable: true }
         danger_min: { type: number, nullable: true }
         danger_max: { type: number, nullable: true }
+    ForecastResponse:
+      type: object
+      required: [pond_id, generated_at, status, model, horizon_hours, step_minutes, parameters, recommendations, disclaimer]
+      properties:
+        pond_id: { type: integer }
+        generated_at: { type: string, format: date-time, description: Waktu UTC saat prediksi dibuat. }
+        status: { type: string, enum: [ok, data_tidak_cukup] }
+        status_reason: { type: string, nullable: true, description: Alasan bila status data_tidak_cukup. }
+        model:
+          type: object
+          properties:
+            name: { type: string, example: Holt Linear }
+            version: { type: string, example: '1.0' }
+            method: { type: string, example: holt_linear_trend }
+        horizon_hours: { type: integer }
+        step_minutes: { type: integer }
+        parameters:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/ForecastParameter' }
+        recommendations:
+          type: array
+          maxItems: 3
+          items: { $ref: '#/components/schemas/ForecastRecommendation' }
+        disclaimer: { type: string, description: Penafian bahwa hasil adalah perkiraan. }
+    ForecastParameter:
+      type: object
+      properties:
+        label: { type: string }
+        unit: { type: string }
+        current: { type: number, nullable: true }
+        status: { type: string, enum: [normal, warning, danger, data_tidak_cukup] }
+        direction: { type: string, enum: [low, high], nullable: true }
+        points: { type: integer, description: Jumlah titik setelah pembersihan dan resample. }
+        reason: { type: string, nullable: true }
+        predictions:
+          type: array
+          items: { $ref: '#/components/schemas/ForecastPrediction' }
+        uncertainty: { type: number, nullable: true, description: Setengah lebar pita pada langkah terakhir. }
+        trend: { type: string, enum: [up, down, stable], nullable: true }
+        trend_per_hour: { type: number, nullable: true }
+        threshold_eta: { $ref: '#/components/schemas/ForecastThresholdEta' }
+        anomaly: { $ref: '#/components/schemas/ForecastAnomaly' }
+    ForecastPrediction:
+      type: object
+      properties:
+        at: { type: string, format: date-time }
+        value: { type: number }
+        lower: { type: number }
+        upper: { type: number }
+    ForecastEta:
+      type: object
+      properties:
+        value: { type: number }
+        in_hours: { type: number, description: 0 berarti ambang sudah terlewati saat ini. }
+        at: { type: string, format: date-time }
+        direction: { type: string, enum: [low, high] }
+    ForecastThresholdEta:
+      type: object
+      properties:
+        normal_min:
+          allOf: [{ $ref: '#/components/schemas/ForecastEta' }]
+          nullable: true
+        normal_max:
+          allOf: [{ $ref: '#/components/schemas/ForecastEta' }]
+          nullable: true
+        danger_min:
+          allOf: [{ $ref: '#/components/schemas/ForecastEta' }]
+          nullable: true
+        danger_max:
+          allOf: [{ $ref: '#/components/schemas/ForecastEta' }]
+          nullable: true
+    ForecastAnomaly:
+      type: object
+      properties:
+        is_anomaly: { type: boolean }
+        score: { type: number, nullable: true, description: Skor robust residual; null bila data tidak cukup. }
+        kind: { type: string, enum: [spike, trend], nullable: true }
+    ForecastRecommendation:
+      type: object
+      required: [code, level, message, reason, disclaimer]
+      properties:
+        code: { type: string }
+        level: { type: string, enum: [danger, warning, info] }
+        message: { type: string }
+        reason: { type: string }
+        disclaimer: { type: string }
     Alert:
       type: object
       properties:

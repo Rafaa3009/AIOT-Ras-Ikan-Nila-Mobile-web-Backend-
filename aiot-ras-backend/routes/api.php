@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\Admin\ThresholdAdminController;
 use App\Http\Controllers\Api\AlertController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DeviceReadingController;
+use App\Http\Controllers\Api\ForecastController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\PondController;
 use App\Http\Controllers\Api\PondReadingController;
@@ -36,6 +37,7 @@ $registerApiRoutes = function (): void {
             Route::get('/ponds/{pond}/readings', [PondReadingController::class, 'index']);
             Route::get('/ponds/{pond}/readings/series', [PondReadingController::class, 'series']);
             Route::get('/ponds/{pond}/summary', [PondReadingController::class, 'summary']);
+            Route::get('/ponds/{pond}/forecast', [ForecastController::class, 'show']);
             Route::get('/thresholds', [ThresholdController::class, 'index']);
             Route::get('/alerts', [AlertController::class, 'index']);
             Route::patch('/alerts/{alert}/read', [AlertController::class, 'markAsRead']);

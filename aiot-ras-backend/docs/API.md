@@ -209,3 +209,102 @@ curl.exe --silent --show-error `
 ## Metadata login pada Pengguna admin
 
 `GET /api/v1/users` dan `GET /api/v1/users/{user}` menambahkan `google_linked`, `last_login_at`, dan `last_login_method`. Waktu login berupa ISO 8601 UTC berakhiran `Z`; akun yang belum login memiliki `last_login_at` dan `last_login_method` bernilai `null`. Nilai `google_id` tidak pernah dikirim. Respons autentikasi (`/login`, `/auth/google`, `/me`) tetap memakai bentuk profil sebelumnya.
+
+## Prediksi AI
+
+`GET /api/v1/ponds/{pond}/forecast` memberi **perkiraan** nilai enam parameter untuk beberapa jam ke depan, perkiraan waktu melewati ambang, deteksi anomali pada pembacaan terakhir, dan maksimal tiga rekomendasi berbahasa Indonesia. Endpoint ini hanya membaca data; tidak ada penulisan ke database dan tidak mengubah kontrol aktuator. Hasil adalah perkiraan statistik, **bukan kepastian**; konfirmasi kondisi kolam secara langsung sebelum bertindak.
+
+### Metode
+
+Model yang dipakai adalah **Holt linear trend** (double exponential smoothing) dengan `alpha` dan `beta` dari `config/forecast.php`. Holt dipilih karena deret sensor pendek (puluhan titik) sering memuat tren lambat sekaligus derau; Holt memisahkan level dan tren sehingga lebih tahan derau daripada regresi linear tunggal dan tetap mudah dijelaskan. Langkah pengolahan:
+
+1. Ambil pembacaan `recorded_at` dalam `window_hours` terakhir, dibatasi `max_points` baris.
+2. Buang nilai `null` dan nilai di luar batas fisik parameter (bukan ambang budidaya).
+3. Urutkan menurut waktu, lalu resample ke langkah tetap `step_minutes` (rata-rata per bucket; celah internal diinterpolasi linear).
+4. Latih Holt, ramalkan `horizon_hours`, dan hitung pita ketidakpastian dari simpangan baku residual yang tumbuh `sqrt(step)`.
+5. Tentukan waktu pertama tiap ambang terlewati dari tabel `thresholds` (sumber yang sama dengan `ThresholdEvaluator`).
+6. Deteksi anomali dengan skor robust median/MAD atas residual; skor di atas `anomaly_threshold` dianggap anomali, lalu dibedakan lonjakan mendadak (`spike`) dan perubahan bertahap (`trend`).
+
+Bila titik valid setelah resample kurang dari `min_points`, respons memakai `status: "data_tidak_cukup"` dengan `status_reason`, prediksi kosong, dan tidak mengarang angka.
+
+### Konfigurasi (`config/forecast.php`)
+
+| Kunci | Bawaan | Arti |
+| --- | --- | --- |
+| `window_hours` | 24 | Jendela data yang dipakai |
+| `max_points` | 2000 | Batas baris yang dibaca |
+| `min_points` | 12 | Titik minimum setelah resample |
+| `horizon_hours` | 6 | Batas atas horizon yang boleh diminta |
+| `step_minutes` | 30 | Jarak antar titik hasil resample/prediksi |
+| `anomaly_threshold` | 3.0 | Ambang skor anomali |
+| `cache_seconds` | 60 | Cache singkat per kolam |
+| `alpha`, `beta` | 0.5, 0.3 | Pemulusan level dan tren Holt |
+
+Ambang batas **tidak** disalin ke config; nilainya selalu dibaca dari tabel `thresholds` agar sama dengan evaluasi status pembacaan.
+
+### Batasan
+
+- `horizon_hours` opsional, dibatasi nilai `horizon_hours` di config (default 6). Nilai di luar batas ditolak `422`.
+- `parameters[]` opsional; nilai harus salah satu dari `ph`, `temperature`, `ammonia`, `turbidity`, `dissolved_oxygen`, `water_level`. Tanpa parameter, semua parameter diprediksi.
+- Hasil di-cache `cache_seconds` detik per kolam, horizon, dan daftar parameter.
+- Butuh token Sanctum dengan peran `admin` atau `petugas`; tanpa token `401`, kolam tidak ada `404`.
+
+### Contoh permintaan
+
+```powershell
+curl.exe --silent --show-error `
+  -H 'Accept: application/json' -H "Authorization: Bearer $token" `
+  "http://127.0.0.1:8000/api/v1/ponds/1/forecast?horizon_hours=6&parameters[]=ph&parameters[]=temperature"
+```
+
+### Contoh respons
+
+```json
+{
+  "pond_id": 1,
+  "generated_at": "2026-12-08T12:00:00+00:00",
+  "status": "ok",
+  "status_reason": null,
+  "model": { "name": "Holt Linear", "version": "1.0", "method": "holt_linear_trend" },
+  "horizon_hours": 6,
+  "step_minutes": 30,
+  "parameters": {
+    "ph": {
+      "label": "pH",
+      "unit": "pH",
+      "current": 7.4,
+      "status": "normal",
+      "direction": null,
+      "points": 48,
+      "reason": null,
+      "predictions": [
+        { "at": "2026-12-08T12:30:00+00:00", "value": 7.41, "lower": 7.33, "upper": 7.49 }
+      ],
+      "uncertainty": 0.11,
+      "trend": "up",
+      "trend_per_hour": 0.02,
+      "threshold_eta": {
+        "normal_min": null,
+        "normal_max": { "value": 8.5, "in_hours": 2.5, "at": "2026-12-08T14:30:00+00:00", "direction": "high" },
+        "danger_min": null,
+        "danger_max": null
+      },
+      "anomaly": { "is_anomaly": false, "score": 0.4, "kind": null }
+    }
+  },
+  "recommendations": [
+    {
+      "code": "forecast.warning.ph.high",
+      "level": "warning",
+      "message": "Periksa pH dan kurangi sumber basa; lakukan penggantian air bertahap.",
+      "reason": "pH diperkirakan naik di atas 8,5 pH dalam ±2,5 jam.",
+      "disclaimer": "Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan."
+    }
+  ],
+  "disclaimer": "Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan."
+}
+```
+
+### Backtest
+
+`php artisan forecast:evaluate {--pond=} {--days=7}` memotong data historis, melatih model pada bagian awal, lalu membandingkan MAE/RMSE prediksi dengan baseline naif (nilai terakhir data latih). Perintah ini hanya membaca database dan dapat diulang. Deret dengan data kurang dilewati dan dihitung.

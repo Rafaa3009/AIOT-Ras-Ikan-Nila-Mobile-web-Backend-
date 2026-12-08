@@ -39,6 +39,7 @@ class ApiV1ContractTest extends TestCase
             ['GET', '/api/v1/ponds'], ['GET', '/api/v1/ponds/1'],
             ['GET', '/api/v1/ponds/1/readings/latest'], ['GET', '/api/v1/ponds/1/readings'],
             ['GET', '/api/v1/ponds/1/readings/series'], ['GET', '/api/v1/ponds/1/summary'],
+            ['GET', '/api/v1/ponds/1/forecast'],
             ['GET', '/api/v1/thresholds'], ['GET', '/api/v1/alerts'], ['PATCH', '/api/v1/alerts/1/read'],
             ['GET', '/api/v1/users'], ['POST', '/api/v1/users'], ['GET', '/api/v1/users/1'],
             ['PUT', '/api/v1/users/1'], ['PATCH', '/api/v1/users/1'], ['DELETE', '/api/v1/users/1'],
