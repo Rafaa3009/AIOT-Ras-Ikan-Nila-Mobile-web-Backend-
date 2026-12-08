@@ -4,26 +4,46 @@ namespace App\Console\Commands;
 
 use App\Models\Pond;
 use App\Services\Forecast\HoltLinearForecaster;
+use App\Services\Forecast\NaiveForecaster;
 use App\Services\Forecast\SeriesPreprocessor;
 use Illuminate\Console\Command;
 
 /**
- * Backtest sederhana: data dipotong, model dilatih pada bagian awal, lalu
- * prediksi beberapa langkah ke depan dibandingkan dengan nilai sebenarnya.
- * Baseline naif memakai nilai terakhir data latih untuk semua langkah.
+ * Backtest walk-forward: data diurutkan menurut waktu, model dilatih hanya pada
+ * data sebelum jendela uji, lalu dibandingkan dengan nilai sebenarnya.
+ *
+ * Tiga model dibandingkan:
+ * - baseline: nilai terakhir data latih (tren datar)
+ * - holt: Holt linear tanpa peredam (phi = 1)
+ * - teredam: Holt linear dengan peredam (phi dari config)
  *
  * Perintah ini hanya membaca database dan tidak menulis apa pun.
  */
 class ForecastEvaluateCommand extends Command
 {
+    private const MODEL_LABELS = [
+        'baseline' => 'baseline',
+        'holt' => 'holt',
+        'holt_damped' => 'teredam',
+    ];
+
+    private const MODEL_ORDER = [
+        'baseline' => 0,
+        'holt' => 1,
+        'holt_damped' => 2,
+    ];
+
     protected $signature = 'forecast:evaluate
                             {--pond= : ID kolam yang dievaluasi (kosong = semua kolam)}
                             {--days=7 : Jumlah hari terakhir yang dipakai}';
 
-    protected $description = 'Backtest prediksi kolam dan bandingkan MAE/RMSE dengan baseline naif';
+    protected $description = 'Backtest tiga model prediksi kolam dan bandingkan MAE/RMSE dengan baseline naif';
 
-    public function handle(SeriesPreprocessor $preprocessor, HoltLinearForecaster $forecaster): int
-    {
+    public function handle(
+        SeriesPreprocessor $preprocessor,
+        HoltLinearForecaster $forecaster,
+        NaiveForecaster $naiveForecaster
+    ): int {
         $days = (int) $this->option('days');
 
         if ($days < 1) {
@@ -59,6 +79,7 @@ class ForecastEvaluateCommand extends Command
         $horizonSteps = max(1, (int) ceil((int) config('forecast.horizon_hours', 6) * 60 / $stepMinutes));
         $from = now()->subDays($days);
         $rows = [];
+        $aggregate = [];
         $skipped = 0;
 
         foreach ($ponds as $pond) {
@@ -88,46 +109,71 @@ class ForecastEvaluateCommand extends Command
                     continue;
                 }
 
-                $testCount = min($horizonSteps, max(1, $count - $minPoints));
-                $cut = $count - $testCount;
-                $train = array_slice($series, 0, $cut);
-                $test = array_slice($series, $cut);
-                $forecast = $forecaster->forecast(
-                    array_map(fn (array $point): float => $point['value'], $train),
-                    count($test)
-                );
+                $tuning = $this->tuning($parameter);
+                $stats = $this->emptyStats();
 
-                $baseline = (float) $train[count($train) - 1]['value'];
-                $modelAbs = 0.0;
-                $baselineAbs = 0.0;
-                $modelSquares = 0.0;
-                $baselineSquares = 0.0;
-
-                foreach ($test as $index => $point) {
-                    $actual = (float) $point['value'];
-                    $predicted = $this->clamp(
-                        (float) $forecast['forecast'][$index + 1],
-                        (float) $range['physical_min'],
-                        (float) $range['physical_max']
+                // Walk-forward: setiap jendela uji hanya memakai data sebelumnya.
+                for ($origin = $minPoints - 1; $origin < $count - 1; $origin += $horizonSteps) {
+                    $trainValues = array_map(
+                        fn (array $point): float => $point['value'],
+                        array_slice($series, 0, $origin + 1)
                     );
-                    $modelError = $predicted - $actual;
-                    $baselineError = $baseline - $actual;
-                    $modelAbs += abs($modelError);
-                    $baselineAbs += abs($baselineError);
-                    $modelSquares += $modelError * $modelError;
-                    $baselineSquares += $baselineError * $baselineError;
+                    $testPoints = array_slice($series, $origin + 1, min($horizonSteps, $count - 1 - $origin));
+                    $steps = count($testPoints);
+
+                    if ($steps === 0) {
+                        continue;
+                    }
+
+                    $models = [
+                        'baseline' => $naiveForecaster->forecast($trainValues, $steps),
+                        'holt' => $forecaster->forecast($trainValues, $steps, $tuning['alpha'], $tuning['beta'], 1.0),
+                        'holt_damped' => $forecaster->forecast($trainValues, $steps, $tuning['alpha'], $tuning['beta'], $tuning['phi']),
+                    ];
+
+                    foreach ($testPoints as $index => $point) {
+                        $actual = (float) $point['value'];
+
+                        foreach ($models as $code => $model) {
+                            $predicted = $this->clamp(
+                                (float) $model['forecast'][$index + 1],
+                                (float) $range['physical_min'],
+                                (float) $range['physical_max']
+                            );
+                            $error = $predicted - $actual;
+                            $stats[$code]['abs'] += abs($error);
+                            $stats[$code]['squares'] += $error * $error;
+                            $stats[$code]['count']++;
+                        }
+                    }
                 }
 
-                $samplesCount = count($test);
+                if ($stats['baseline']['count'] === 0) {
+                    $skipped++;
+
+                    continue;
+                }
+
+                $row = $this->summarize($stats);
+                $aggregate[$parameter] ??= $this->emptyStats();
+
+                foreach ($row as $code => $metrics) {
+                    $aggregate[$parameter][$code]['abs'] += $metrics['abs'];
+                    $aggregate[$parameter][$code]['squares'] += $metrics['squares'];
+                    $aggregate[$parameter][$code]['count'] += $metrics['count'];
+                }
 
                 $rows[] = [
                     $pond->name,
                     $parameter,
-                    round($modelAbs / $samplesCount, 4),
-                    round($baselineAbs / $samplesCount, 4),
-                    round(sqrt($modelSquares / $samplesCount), 4),
-                    round(sqrt($baselineSquares / $samplesCount), 4),
-                    $samplesCount,
+                    $row['holt']['mae'],
+                    $row['holt_damped']['mae'],
+                    $row['baseline']['mae'],
+                    $row['holt']['rmse'],
+                    $row['holt_damped']['rmse'],
+                    $row['baseline']['rmse'],
+                    self::MODEL_LABELS[$this->best($row)],
+                    $row['baseline']['count'],
                 ];
             }
         }
@@ -152,20 +198,119 @@ class ForecastEvaluateCommand extends Command
         $this->table([
             'Kolam',
             'Parameter',
-            'MAE model',
+            'MAE model (Holt)',
+            'MAE model (teredam)',
             'MAE baseline',
-            'RMSE model',
+            'RMSE model (Holt)',
+            'RMSE model (teredam)',
             'RMSE baseline',
+            'Terbaik',
             'Titik uji',
         ], $rows);
+
+        $summaryRows = [];
+
+        foreach ($aggregate as $parameter => $stats) {
+            $summary = $this->summarize($stats);
+            $summaryRows[] = [
+                $parameter,
+                $summary['baseline']['mae'],
+                $summary['holt']['mae'],
+                $summary['holt_damped']['mae'],
+                $summary['baseline']['rmse'],
+                $summary['holt']['rmse'],
+                $summary['holt_damped']['rmse'],
+                self::MODEL_LABELS[$this->best($summary)],
+                $summary['baseline']['count'],
+            ];
+        }
+
+        $this->newLine();
+        $this->info('Ringkasan agregat per parameter (semua kolam):');
+        $this->table([
+            'Parameter',
+            'MAE baseline',
+            'MAE Holt',
+            'MAE teredam',
+            'RMSE baseline',
+            'RMSE Holt',
+            'RMSE teredam',
+            'Terbaik',
+            'Titik uji',
+        ], $summaryRows);
 
         if ($skipped > 0) {
             $this->line("{$skipped} deret parameter dilewati karena data kurang.");
         }
 
-        $this->comment('Baseline naif = nilai terakhir data latih. Semakin kecil MAE/RMSE, semakin baik.');
+        $this->comment('Baseline = nilai terakhir, Holt = tren tanpa peredam, teredam = Holt dengan phi config.');
+        $this->comment('Pemisahan latih/uji menurut waktu (walk-forward); tidak ada data masa depan di data latih.');
+        $this->comment('Semakin kecil MAE/RMSE, semakin baik. Jika baseline terbaik, gunakan model baseline untuk parameter itu.');
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @return array{alpha: float, beta: float, phi: float}
+     */
+    private function tuning(string $parameter): array
+    {
+        $range = (array) config("forecast.parameters.{$parameter}", []);
+
+        return [
+            'alpha' => (float) ($range['alpha'] ?? config('forecast.alpha', 0.5)),
+            'beta' => (float) ($range['beta'] ?? config('forecast.beta', 0.3)),
+            'phi' => (float) ($range['phi'] ?? config('forecast.phi', 0.9)),
+        ];
+    }
+
+    /**
+     * @return array<string, array{abs: float, squares: float, count: int}>
+     */
+    private function emptyStats(): array
+    {
+        return [
+            'baseline' => ['abs' => 0.0, 'squares' => 0.0, 'count' => 0],
+            'holt' => ['abs' => 0.0, 'squares' => 0.0, 'count' => 0],
+            'holt_damped' => ['abs' => 0.0, 'squares' => 0.0, 'count' => 0],
+        ];
+    }
+
+    /**
+     * @param  array<string, array{abs: float, squares: float, count: int}>  $stats
+     * @return array<string, array{mae: float, rmse: float, abs: float, squares: float, count: int}>
+     */
+    private function summarize(array $stats): array
+    {
+        $summary = [];
+
+        foreach ($stats as $code => $values) {
+            $count = max(1, $values['count']);
+            $summary[$code] = [
+                'mae' => round($values['abs'] / $count, 4),
+                'rmse' => round(sqrt($values['squares'] / $count), 4),
+                'abs' => $values['abs'],
+                'squares' => $values['squares'],
+                'count' => $values['count'],
+            ];
+        }
+
+        return $summary;
+    }
+
+    /**
+     * @param  array<string, array{mae: float, rmse: float}>  $summary
+     */
+    private function best(array $summary): string
+    {
+        $codes = array_keys($summary);
+
+        usort($codes, function (string $a, string $b) use ($summary): int {
+            return [$summary[$a]['mae'], $summary[$a]['rmse'], self::MODEL_ORDER[$a]]
+                <=> [$summary[$b]['mae'], $summary[$b]['rmse'], self::MODEL_ORDER[$b]];
+        });
+
+        return $codes[0];
     }
 
     private function clamp(float $value, float $min, float $max): float

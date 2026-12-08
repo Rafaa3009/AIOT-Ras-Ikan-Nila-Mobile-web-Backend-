@@ -23,6 +23,7 @@ class RecommendationBuilder
         $locale = (string) config('forecast.locale', 'id');
         $candidates = [];
         $insufficient = [];
+        $unconfigured = [];
 
         foreach ($parameters as $parameter => $data) {
             if (! is_array($data) || ($data['status'] ?? null) === 'data_tidak_cukup') {
@@ -38,6 +39,10 @@ class RecommendationBuilder
             $current = $data['current'] ?? null;
             $currentStatus = (string) ($data['status'] ?? 'normal');
             $direction = $data['direction'] ?? null;
+
+            if ($currentStatus === 'ambang_belum_diatur') {
+                $unconfigured[] = $label;
+            }
 
             $dangerEta = $this->earliestEta($data['threshold_eta'] ?? [], ['danger_min', 'danger_max']);
             $normalEta = $this->earliestEta($data['threshold_eta'] ?? [], ['normal_min', 'normal_max']);
@@ -123,6 +128,18 @@ class RecommendationBuilder
                     ], $locale),
                 );
             }
+        }
+
+        if ($unconfigured !== []) {
+            $candidates[] = $this->candidate(
+                code: 'forecast.threshold_missing',
+                level: 'warning',
+                priority: 25.0,
+                message: $this->reason('threshold_missing.message', [
+                    'parameters' => implode(', ', $unconfigured),
+                ], $locale),
+                reason: $this->reason('threshold_missing.reason', [], $locale),
+            );
         }
 
         if ($insufficient !== [] && $status !== 'data_tidak_cukup') {

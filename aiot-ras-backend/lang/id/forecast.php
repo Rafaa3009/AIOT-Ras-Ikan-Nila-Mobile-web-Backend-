@@ -6,20 +6,23 @@ return [
 
     'model' => [
         'name' => 'Holt Linear',
-        'method' => 'holt_linear_trend',
-        'version' => '1.0',
+        'method' => 'holt_damped_per_parameter',
+        'version' => '2.0',
     ],
 
     'status' => [
         'ok' => 'Prediksi tersedia.',
         'data_tidak_cukup' => 'Data belum cukup untuk membuat prediksi.',
         'data_tidak_cukup_reason' => 'Hanya :points titik valid dalam :hours jam terakhir; minimal :min titik dengan langkah :step menit.',
+        'ambang_belum_diatur' => 'Status tidak dapat dinilai karena ambang batas belum diatur.',
+        'ambang_belum_diatur_reason' => 'Ambang batas belum diatur untuk: :parameters. Prediksi angka tetap ditampilkan sebagai perkiraan.',
     ],
 
     'levels' => [
         'normal' => 'normal',
         'warning' => 'waspada',
         'danger' => 'bahaya',
+        'ambang_belum_diatur' => 'ambang belum diatur',
     ],
 
     'recommendations' => [
@@ -30,6 +33,10 @@ return [
         'partial' => [
             'message' => 'Sebagian parameter belum memiliki cukup data untuk diprediksi.',
             'reason' => 'Parameter tanpa prediksi: :parameters.',
+        ],
+        'threshold_missing' => [
+            'message' => 'Ambang batas untuk :parameters belum diatur. Minta admin mengatur ambang di menu Ambang Batas.',
+            'reason' => 'Tanpa ambang, status normal, waspada, atau bahaya tidak dapat dinilai. Prediksi angka tetap berupa perkiraan.',
         ],
         'all_normal' => [
             'message' => 'Semua parameter yang diprediksi masih dalam rentang normal. Lanjutkan pemantauan rutin.',

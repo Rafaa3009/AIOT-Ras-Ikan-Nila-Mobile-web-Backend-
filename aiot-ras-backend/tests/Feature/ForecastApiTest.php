@@ -68,6 +68,7 @@ class ForecastApiTest extends TestCase
                             'unit',
                             'current',
                             'status',
+                            'model',
                             'predictions' => [['at', 'value', 'lower', 'upper']],
                             'uncertainty',
                             'threshold_eta',
@@ -79,7 +80,7 @@ class ForecastApiTest extends TestCase
                 ])
                 ->assertJsonPath('pond_id', $this->pond->id)
                 ->assertJsonPath('status', 'ok')
-                ->assertJsonPath('model.method', 'holt_linear_trend');
+                ->assertJsonPath('model.method', 'holt_damped_per_parameter');
         }
     }
 
@@ -138,6 +139,25 @@ class ForecastApiTest extends TestCase
             ->assertJsonPath('status', 'data_tidak_cukup')
             ->assertJsonPath('parameters.ph.status', 'data_tidak_cukup')
             ->assertJsonPath('parameters.ph.predictions', []);
+    }
+
+    public function test_missing_threshold_returns_configuration_status_and_recommendation(): void
+    {
+        Threshold::where('parameter', SensorParameter::PH)->delete();
+        $this->seedPhSeries();
+        $user = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $response = $this->actingAs($user)
+            ->getJson("/api/v1/ponds/{$this->pond->id}/forecast?parameters[]=ph");
+
+        $response->assertOk()
+            ->assertJsonPath('status', 'ambang_belum_diatur')
+            ->assertJsonPath('parameters.ph.status', 'ambang_belum_diatur')
+            ->assertJsonPath('parameters.ph.model', 'baseline');
+
+        $codes = array_column($response->json('recommendations'), 'code');
+        $this->assertContains('forecast.threshold_missing', $codes);
+        $this->assertNotContains('forecast.all_normal', $codes);
     }
 
     private function seedPhSeries(): void

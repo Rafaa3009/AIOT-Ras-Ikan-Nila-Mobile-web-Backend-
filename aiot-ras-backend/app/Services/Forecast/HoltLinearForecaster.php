@@ -3,18 +3,19 @@
 namespace App\Services\Forecast;
 
 /**
- * Holt's linear trend (double exponential smoothing).
+ * Holt's linear trend (double exponential smoothing) dengan peredam tren.
  *
- * Dipilih karena data sensor pendek (puluhan titik) sering mengandung tren
- * lambat sekaligus derau. Holt memisahkan level dan tren, lebih tahan derau
- * daripada regresi linear tunggal, dan tetap mudah dijelaskan: setiap titik
- * baru memperbarui perkiraan level serta kemiringan tren.
+ * phi = 1.0 menghasilkan Holt klasik (tren diteruskan penuh). phi < 1 meredam
+ * tren secara bertahap sehingga ramalan jangka pendek tidak melaju terlalu
+ * jauh ketika tren historis berubah arah ("damped trend"). Nilai alpha, beta,
+ * dan phi dapat ditimpa per pemanggilan agar bisa diatur per parameter.
  */
 class HoltLinearForecaster
 {
     public function __construct(
         private readonly float $alpha = 0.5,
         private readonly float $beta = 0.3,
+        private readonly float $phi = 0.9,
     ) {}
 
     /**
@@ -28,8 +29,17 @@ class HoltLinearForecaster
      *     residual_std: float
      * }
      */
-    public function forecast(array $values, int $horizonSteps): array
-    {
+    public function forecast(
+        array $values,
+        int $horizonSteps,
+        ?float $alpha = null,
+        ?float $beta = null,
+        ?float $phi = null,
+    ): array {
+        $alpha = $this->normalize($alpha ?? $this->alpha, 0.01, 1.0);
+        $beta = $this->normalize($beta ?? $this->beta, 0.01, 1.0);
+        $phi = $this->normalize($phi ?? $this->phi, 0.0, 1.0);
+
         $values = array_values(array_map('floatval', $values));
         $count = count($values);
 
@@ -50,19 +60,20 @@ class HoltLinearForecaster
         $residuals = [];
 
         for ($index = 1; $index < $count; $index++) {
-            $prediction = $level + $trend;
+            // Satu langkah ke depan memakai tren yang sudah teredam.
+            $prediction = $level + $phi * $trend;
             $fitted[$index] = $prediction;
             $residuals[$index - 1] = $values[$index] - $prediction;
 
             $previousLevel = $level;
-            $level = $this->alpha * $values[$index] + (1 - $this->alpha) * ($level + $trend);
-            $trend = $this->beta * ($level - $previousLevel) + (1 - $this->beta) * $trend;
+            $level = $alpha * $values[$index] + (1 - $alpha) * ($level + $phi * $trend);
+            $trend = $beta * ($level - $previousLevel) + (1 - $beta) * $phi * $trend;
         }
 
         $forecast = [];
 
         for ($step = 1; $step <= $horizonSteps; $step++) {
-            $forecast[$step] = $level + $step * $trend;
+            $forecast[$step] = $level + $this->dampedTrendSum($phi, $step) * $trend;
         }
 
         return [
@@ -73,6 +84,27 @@ class HoltLinearForecaster
             'trend' => $trend,
             'residual_std' => $this->residualStandardDeviation($residuals),
         ];
+    }
+
+    /**
+     * phi + phi^2 + ... + phi^h. Untuk phi = 1 hasilnya h (Holt klasik).
+     */
+    private function dampedTrendSum(float $phi, int $steps): float
+    {
+        if (abs($phi - 1.0) < 1e-9) {
+            return (float) $steps;
+        }
+
+        return $phi * (1 - $phi ** $steps) / (1 - $phi);
+    }
+
+    private function normalize(float $value, float $min, float $max): float
+    {
+        if (! is_finite($value)) {
+            return $min;
+        }
+
+        return max($min, min($max, $value));
     }
 
     /**

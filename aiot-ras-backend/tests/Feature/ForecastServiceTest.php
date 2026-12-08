@@ -39,6 +39,9 @@ class ForecastServiceTest extends TestCase
 
     public function test_rising_trend_produces_higher_forecast(): void
     {
+        // Default pH memakai baseline (hasil evaluasi); tes ini menguji model tren.
+        config(['forecast.parameters.ph.model' => 'damped']);
+
         $values = [];
 
         for ($i = 0; $i < 24; $i++) {
@@ -57,6 +60,9 @@ class ForecastServiceTest extends TestCase
 
     public function test_falling_trend_produces_lower_forecast(): void
     {
+        // Default pH memakai baseline (hasil evaluasi); tes ini menguji model tren.
+        config(['forecast.parameters.ph.model' => 'damped']);
+
         $values = [];
 
         for ($i = 0; $i < 24; $i++) {
@@ -87,6 +93,9 @@ class ForecastServiceTest extends TestCase
 
     public function test_threshold_crossing_eta_is_detected_on_deterministic_trend(): void
     {
+        // Default pH memakai baseline (hasil evaluasi); ETA diuji dengan model tren.
+        config(['forecast.parameters.ph.model' => 'damped']);
+
         $values = [];
 
         for ($i = 0; $i < 12; $i++) {
@@ -150,6 +159,76 @@ class ForecastServiceTest extends TestCase
         // Bucket terakhir yang tidak valid dibuang; celah internal diinterpolasi.
         $this->assertSame(19, $result['parameters']['ph']['points']);
         $this->assertSame(7.0, $result['parameters']['ph']['current']);
+    }
+
+    public function test_missing_threshold_returns_ambang_belum_diatur_instead_of_normal(): void
+    {
+        Threshold::where('parameter', SensorParameter::PH)->delete();
+
+        $values = [];
+
+        for ($i = 0; $i < 24; $i++) {
+            $values[] = 7.0 + $i * 0.03;
+        }
+
+        $this->seedSeries(SensorParameter::PH, $values);
+        $result = $this->forecast(['ph']);
+        $parameter = $result['parameters']['ph'];
+
+        $this->assertSame('ambang_belum_diatur', $result['status']);
+        $this->assertNotNull($result['status_reason']);
+        $this->assertStringContainsString('pH', (string) $result['status_reason']);
+        $this->assertSame('ambang_belum_diatur', $parameter['status']);
+        $this->assertNotEmpty($parameter['predictions'], 'Prediksi angka tetap ditampilkan.');
+
+        foreach ($parameter['threshold_eta'] as $eta) {
+            $this->assertNull($eta);
+        }
+
+        $codes = array_column($result['recommendations'], 'code');
+        $this->assertContains('forecast.threshold_missing', $codes);
+        $this->assertNotContains('forecast.all_normal', $codes);
+    }
+
+    public function test_parameter_can_use_baseline_model_from_config(): void
+    {
+        config(['forecast.parameters.ph.model' => 'baseline']);
+
+        $values = [];
+
+        for ($i = 0; $i < 24; $i++) {
+            $values[] = 7.0 + $i * 0.03;
+        }
+
+        $this->seedSeries(SensorParameter::PH, $values);
+        $result = $this->forecast(['ph']);
+        $parameter = $result['parameters']['ph'];
+
+        $this->assertSame('baseline', $parameter['model']);
+        $this->assertSame('stable', $parameter['trend']);
+
+        foreach ($parameter['predictions'] as $prediction) {
+            $this->assertEqualsWithDelta($parameter['current'], $prediction['value'], 0.001);
+        }
+    }
+
+    public function test_per_parameter_phi_override_changes_forecast(): void
+    {
+        $values = [];
+
+        for ($i = 0; $i < 24; $i++) {
+            $values[] = 7.0 + $i * 0.05;
+        }
+
+        $this->seedSeries(SensorParameter::PH, $values);
+
+        config(['forecast.parameters.ph.model' => 'damped', 'forecast.parameters.ph.phi' => 0.5]);
+        $stronglyDamped = $this->forecast(['ph'])['parameters']['ph']['predictions'];
+
+        config(['forecast.parameters.ph.phi' => 1.0]);
+        $undamped = $this->forecast(['ph'])['parameters']['ph']['predictions'];
+
+        $this->assertLessThan(end($undamped)['value'], end($stronglyDamped)['value']);
     }
 
     /**

@@ -60,6 +60,38 @@ class ForecastEvaluateCommandTest extends TestCase
         $this->assertStringContainsString('ph', $output);
     }
 
+    public function test_command_compares_three_models_and_marks_the_best(): void
+    {
+        $pond = Pond::create([
+            'name' => 'Kolam Tiga Model',
+            'location' => 'Uji',
+            'is_active' => true,
+        ]);
+        $this->seedThresholds();
+
+        for ($i = 0; $i < 60; $i++) {
+            SensorReading::create([
+                'pond_id' => $pond->id,
+                'recorded_at' => now()->subMinutes((59 - $i) * 30),
+                'ph' => 7.0,
+            ]);
+        }
+
+        $exitCode = Artisan::call('forecast:evaluate', [
+            '--pond' => $pond->id,
+            '--days' => 7,
+        ]);
+        $output = Artisan::output();
+
+        $this->assertSame(0, $exitCode);
+        $this->assertStringContainsString('MAE model (Holt)', $output);
+        $this->assertStringContainsString('MAE model (teredam)', $output);
+        $this->assertStringContainsString('RMSE model (teredam)', $output);
+        $this->assertStringContainsString('Terbaik', $output);
+        $this->assertStringContainsString('Ringkasan agregat per parameter', $output);
+        $this->assertMatchesRegularExpression('/\|\s+baseline\s+\|\s+\d+\s+\|/', $output);
+    }
+
     public function test_command_is_safe_when_data_is_insufficient(): void
     {
         $pond = Pond::create([

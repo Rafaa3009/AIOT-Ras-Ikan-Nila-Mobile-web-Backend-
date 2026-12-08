@@ -14,9 +14,16 @@ use Illuminate\Support\Facades\Cache;
  */
 class ForecastService
 {
+    private const MODEL_DAMPED = 'holt_damped';
+
+    private const MODEL_HOLT = 'holt';
+
+    private const MODEL_BASELINE = 'baseline';
+
     public function __construct(
         private readonly SeriesPreprocessor $preprocessor,
         private readonly HoltLinearForecaster $forecaster,
+        private readonly NaiveForecaster $naiveForecaster,
         private readonly AnomalyDetector $anomalyDetector,
         private readonly RecommendationBuilder $recommendations,
     ) {}
@@ -75,6 +82,8 @@ class ForecastService
         $results = [];
         $insufficientReasons = [];
         $insufficientCount = 0;
+        $unconfiguredLabels = [];
+        $unconfiguredCount = 0;
 
         foreach ($parameters as $parameter) {
             $range = config("forecast.parameters.{$parameter}");
@@ -114,6 +123,7 @@ class ForecastService
                     'direction' => null,
                     'points' => $pointCount,
                     'reason' => $reason,
+                    'model' => null,
                     'predictions' => [],
                     'uncertainty' => null,
                     'trend' => null,
@@ -125,8 +135,13 @@ class ForecastService
                 continue;
             }
 
+            if ($threshold === null) {
+                $unconfiguredCount++;
+                $unconfiguredLabels[] = $label;
+            }
+
             $values = array_map(fn (array $point): float => $point['value'], $prepared['points']);
-            $model = $this->forecaster->forecast($values, $horizonSteps);
+            [$model, $modelCode] = $this->modelForecast($parameter, $values, $horizonSteps);
             $decimals = SensorParameter::decimals($parameter);
             $trendPerHour = $model['trend'] * 60 / $stepMinutes;
             $epsilon = max(1e-6, abs($current ?? 0.0) * 1e-4);
@@ -162,14 +177,17 @@ class ForecastService
                 (float) config('forecast.anomaly_threshold', 3.0)
             );
 
+            $parameterStatus = $threshold === null ? 'ambang_belum_diatur' : $evaluation->level;
+
             $results[$parameter] = [
                 'label' => $label,
                 'unit' => $unit,
                 'current' => $current,
-                'status' => $evaluation->level,
+                'status' => $parameterStatus,
                 'direction' => $evaluation->direction,
                 'points' => $pointCount,
                 'reason' => null,
+                'model' => $modelCode,
                 'predictions' => $predictions,
                 'uncertainty' => round(max(
                     1.96 * $model['residual_std'] * sqrt($horizonSteps),
@@ -182,12 +200,18 @@ class ForecastService
             ];
         }
 
-        $status = $results !== [] && $insufficientCount === count($results)
-            ? 'data_tidak_cukup'
-            : 'ok';
-        $statusReason = $status === 'data_tidak_cukup'
-            ? (string) ($insufficientReasons[0] ?? __('forecast.status.data_tidak_cukup', [], $locale))
-            : null;
+        $status = 'ok';
+        $statusReason = null;
+
+        if ($results !== [] && $insufficientCount === count($results)) {
+            $status = 'data_tidak_cukup';
+            $statusReason = (string) ($insufficientReasons[0] ?? __('forecast.status.data_tidak_cukup', [], $locale));
+        } elseif ($results !== [] && $unconfiguredCount === count($results)) {
+            $status = 'ambang_belum_diatur';
+            $statusReason = (string) __('forecast.status.ambang_belum_diatur_reason', [
+                'parameters' => implode(', ', $unconfiguredLabels),
+            ], $locale);
+        }
 
         $recommendations = $this->recommendations->build($results, $status, $statusReason, $horizonHours);
 
@@ -207,6 +231,27 @@ class ForecastService
             'recommendations' => $recommendations,
             'disclaimer' => (string) __('forecast.disclaimer', [], $locale),
         ];
+    }
+
+    /**
+     * Memilih model dan parameter pemulusan sesuai config per parameter.
+     *
+     * @param  array<int, float>  $values
+     * @return array{0: array<string, mixed>, 1: string}
+     */
+    private function modelForecast(string $parameter, array $values, int $horizonSteps): array
+    {
+        $range = (array) config("forecast.parameters.{$parameter}", []);
+        $alpha = (float) ($range['alpha'] ?? config('forecast.alpha', 0.5));
+        $beta = (float) ($range['beta'] ?? config('forecast.beta', 0.3));
+        $phi = (float) ($range['phi'] ?? config('forecast.phi', 0.9));
+        $mode = (string) ($range['model'] ?? 'damped');
+
+        return match ($mode) {
+            'baseline' => [$this->naiveForecaster->forecast($values, $horizonSteps), self::MODEL_BASELINE],
+            'holt' => [$this->forecaster->forecast($values, $horizonSteps, $alpha, $beta, 1.0), self::MODEL_HOLT],
+            default => [$this->forecaster->forecast($values, $horizonSteps, $alpha, $beta, $phi), self::MODEL_DAMPED],
+        };
     }
 
     private function resolveHorizon(?int $horizonHours): int

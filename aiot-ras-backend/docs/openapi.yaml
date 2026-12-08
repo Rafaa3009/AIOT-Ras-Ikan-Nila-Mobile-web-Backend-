@@ -259,10 +259,15 @@ paths:
       tags: [Monitoring]
       summary: Prediksi parameter kolam (perkiraan)
       description: >
-        Prediksi statistik sederhana (Holt linear trend) untuk beberapa jam ke
-        depan, perkiraan waktu melewati ambang, deteksi anomali, dan maksimal
-        tiga rekomendasi. Semua nilai adalah PERKIRAAN, bukan kepastian.
-        Konfirmasi kondisi kolam secara langsung sebelum bertindak.
+        Prediksi statistik sederhana untuk beberapa jam ke depan, perkiraan
+        waktu melewati ambang, deteksi anomali, dan maksimal tiga rekomendasi.
+        Model dipilih per parameter: Holt dengan peredam tren (damped trend),
+        Holt tanpa peredam, atau baseline nilai terakhir. Pilihan default
+        berasal dari hasil `php artisan forecast:evaluate`. Bila ambang suatu
+        parameter belum diatur, status parameter menjadi
+        `ambang_belum_diatur` dan rekomendasi meminta admin mengatur ambang.
+        Semua nilai adalah PERKIRAAN, bukan kepastian. Konfirmasi kondisi kolam
+        secara langsung sebelum bertindak.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/PondId' }
@@ -289,34 +294,35 @@ paths:
                 generated_at: '2026-12-08T12:00:00+00:00'
                 status: ok
                 status_reason: null
-                model: { name: Holt Linear, version: '1.0', method: holt_linear_trend }
+                model: { name: Holt Linear, version: '2.0', method: holt_damped_per_parameter }
                 horizon_hours: 6
                 step_minutes: 30
                 parameters:
-                  ph:
-                    label: pH
-                    unit: pH
-                    current: 7.4
+                  temperature:
+                    label: Suhu
+                    unit: °C
+                    current: 30.2
                     status: normal
                     direction: null
                     points: 48
                     reason: null
+                    model: holt_damped
                     predictions:
-                      - { at: '2026-12-08T12:30:00+00:00', value: 7.41, lower: 7.33, upper: 7.49 }
-                    uncertainty: 0.11
+                      - { at: '2026-12-08T12:30:00+00:00', value: 30.25, lower: 30.05, upper: 30.45 }
+                    uncertainty: 0.32
                     trend: up
-                    trend_per_hour: 0.02
+                    trend_per_hour: 0.1
                     threshold_eta:
                       normal_min: null
-                      normal_max: { value: 8.5, in_hours: 2.5, at: '2026-12-08T14:30:00+00:00', direction: high }
+                      normal_max: { value: 32, in_hours: 3.5, at: '2026-12-08T15:30:00+00:00', direction: high }
                       danger_min: null
                       danger_max: null
                     anomaly: { is_anomaly: false, score: 0.4, kind: null }
                 recommendations:
-                  - code: forecast.warning.ph.high
+                  - code: forecast.warning.temperature.high
                     level: warning
-                    message: Periksa pH dan kurangi sumber basa; lakukan penggantian air bertahap.
-                    reason: pH diperkirakan naik di atas 8,5 pH dalam ±2,5 jam.
+                    message: Periksa naungan dan sirkulasi agar suhu kolam turun.
+                    reason: Suhu diperkirakan naik di atas 32 °C dalam ±3,5 jam.
                     disclaimer: Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan.
                 disclaimer: Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan.
         '401': { $ref: '#/components/responses/Unauthenticated' }
@@ -1164,14 +1170,14 @@ components:
       properties:
         pond_id: { type: integer }
         generated_at: { type: string, format: date-time, description: Waktu UTC saat prediksi dibuat. }
-        status: { type: string, enum: [ok, data_tidak_cukup] }
-        status_reason: { type: string, nullable: true, description: Alasan bila status data_tidak_cukup. }
+        status: { type: string, enum: [ok, data_tidak_cukup, ambang_belum_diatur] }
+        status_reason: { type: string, nullable: true, description: Alasan bila status bukan ok. }
         model:
           type: object
           properties:
             name: { type: string, example: Holt Linear }
-            version: { type: string, example: '1.0' }
-            method: { type: string, example: holt_linear_trend }
+            version: { type: string, example: '2.0' }
+            method: { type: string, example: holt_damped_per_parameter }
         horizon_hours: { type: integer }
         step_minutes: { type: integer }
         parameters:
@@ -1188,10 +1194,15 @@ components:
         label: { type: string }
         unit: { type: string }
         current: { type: number, nullable: true }
-        status: { type: string, enum: [normal, warning, danger, data_tidak_cukup] }
+        status: { type: string, enum: [normal, warning, danger, data_tidak_cukup, ambang_belum_diatur] }
         direction: { type: string, enum: [low, high], nullable: true }
         points: { type: integer, description: Jumlah titik setelah pembersihan dan resample. }
         reason: { type: string, nullable: true }
+        model:
+          type: string
+          nullable: true
+          enum: [holt_damped, holt, baseline, null]
+          description: Model yang dipakai parameter ini (null bila data tidak cukup).
         predictions:
           type: array
           items: { $ref: '#/components/schemas/ForecastPrediction' }

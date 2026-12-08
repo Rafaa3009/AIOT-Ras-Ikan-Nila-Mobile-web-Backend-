@@ -87,6 +87,22 @@ class RecommendationBuilderTest extends TestCase
         $this->assertStringContainsString('Suhu', $recommendations[0]['reason']);
     }
 
+    public function test_missing_threshold_asks_admin_to_configure_instead_of_all_normal(): void
+    {
+        $parameters = [
+            'ph' => $this->parameter('ph', 'pH', 'ambang_belum_diatur', null, 7.2),
+            'temperature' => $this->parameter('temperature', 'Suhu', 'normal', 'normal', 28.0),
+        ];
+
+        $recommendations = app(RecommendationBuilder::class)->build($parameters, 'ok', null, 6);
+
+        $this->assertCount(1, $recommendations);
+        $this->assertSame('forecast.threshold_missing', $recommendations[0]['code']);
+        $this->assertSame('warning', $recommendations[0]['level']);
+        $this->assertStringContainsString('pH', $recommendations[0]['message']);
+        $this->assertNotSame('forecast.all_normal', $recommendations[0]['code']);
+    }
+
     /**
      * @param  array<string, array{value: float, in_hours: float, direction: string}|null>  $eta
      * @param  array<string, mixed>|null  $anomaly

@@ -216,16 +216,24 @@ curl.exe --silent --show-error `
 
 ### Metode
 
-Model yang dipakai adalah **Holt linear trend** (double exponential smoothing) dengan `alpha` dan `beta` dari `config/forecast.php`. Holt dipilih karena deret sensor pendek (puluhan titik) sering memuat tren lambat sekaligus derau; Holt memisahkan level dan tren sehingga lebih tahan derau daripada regresi linear tunggal dan tetap mudah dijelaskan. Langkah pengolahan:
+Tiga model dibandingkan dan model dipilih **per parameter** lewat `config/forecast.php`:
+
+- `baseline` — ramalan tren datar memakai nilai terakhir (naive/random walk).
+- `holt` — Holt linear tanpa peredam (tren diteruskan penuh, `phi=1`).
+- `damped` — Holt linear dengan **peredam tren**, yaitu `phi` (default 0,9). Tren masa depan menyusut bertahap sehingga ramalan tidak melaju terlalu jauh ketika tren historis berubah arah.
+
+Pilihan default diambil dari hasil `php artisan forecast:evaluate` pada data simulasi: `ph`, `ammonia`, dan `water_level` memakai `baseline`; `temperature`, `turbidity`, dan `dissolved_oxygen` memakai `damped`. Jika baseline menang, parameter memakai tren datar. Alpha, beta, dan phi dapat diatur per parameter (`parameters.<nama>.alpha|beta|phi`); nilai `null` berarti memakai nilai global.
+
+Langkah pengolahan:
 
 1. Ambil pembacaan `recorded_at` dalam `window_hours` terakhir, dibatasi `max_points` baris.
 2. Buang nilai `null` dan nilai di luar batas fisik parameter (bukan ambang budidaya).
 3. Urutkan menurut waktu, lalu resample ke langkah tetap `step_minutes` (rata-rata per bucket; celah internal diinterpolasi linear).
-4. Latih Holt, ramalkan `horizon_hours`, dan hitung pita ketidakpastian dari simpangan baku residual yang tumbuh `sqrt(step)`.
+4. Latih model yang dipilih, ramalkan `horizon_hours`, dan hitung pita ketidakpastian dari simpangan baku residual yang tumbuh `sqrt(langkah)`.
 5. Tentukan waktu pertama tiap ambang terlewati dari tabel `thresholds` (sumber yang sama dengan `ThresholdEvaluator`).
 6. Deteksi anomali dengan skor robust median/MAD atas residual; skor di atas `anomaly_threshold` dianggap anomali, lalu dibedakan lonjakan mendadak (`spike`) dan perubahan bertahap (`trend`).
 
-Bila titik valid setelah resample kurang dari `min_points`, respons memakai `status: "data_tidak_cukup"` dengan `status_reason`, prediksi kosong, dan tidak mengarang angka.
+Bila titik valid setelah resample kurang dari `min_points`, respons memakai `status: "data_tidak_cukup"` dengan `status_reason`, prediksi kosong, dan tidak mengarang angka. Bila ambang suatu parameter belum ada di tabel `thresholds`, status parameter menjadi `"ambang_belum_diatur"` (bukan `normal`), prediksi angka tetap ditampilkan, dan rekomendasi meminta admin mengatur ambang. Rekomendasi "semua normal" tidak pernah muncul selama ada parameter tanpa ambang.
 
 ### Konfigurasi (`config/forecast.php`)
 
@@ -239,6 +247,20 @@ Bila titik valid setelah resample kurang dari `min_points`, respons memakai `sta
 | `anomaly_threshold` | 3.0 | Ambang skor anomali |
 | `cache_seconds` | 60 | Cache singkat per kolam |
 | `alpha`, `beta` | 0.5, 0.3 | Pemulusan level dan tren Holt |
+| `phi` | 0.9 | Peredam tren (`1.0` = Holt klasik) |
+| `parameters.<nama>.model` | lihat tabel | `damped`, `holt`, atau `baseline` |
+| `parameters.<nama>.alpha/beta/phi` | `null` | Nilai `null` berarti ikut global |
+
+Model default per parameter dari hasil evaluasi simulasi:
+
+| Parameter | Model |
+| --- | --- |
+| `ph` | `baseline` |
+| `temperature` | `damped` |
+| `ammonia` | `baseline` |
+| `turbidity` | `damped` |
+| `dissolved_oxygen` | `damped` |
+| `water_level` | `baseline` |
 
 Ambang batas **tidak** disalin ke config; nilainya selalu dibaca dari tabel `thresholds` agar sama dengan evaluasi status pembacaan.
 
@@ -247,6 +269,7 @@ Ambang batas **tidak** disalin ke config; nilainya selalu dibaca dari tabel `thr
 - `horizon_hours` opsional, dibatasi nilai `horizon_hours` di config (default 6). Nilai di luar batas ditolak `422`.
 - `parameters[]` opsional; nilai harus salah satu dari `ph`, `temperature`, `ammonia`, `turbidity`, `dissolved_oxygen`, `water_level`. Tanpa parameter, semua parameter diprediksi.
 - Hasil di-cache `cache_seconds` detik per kolam, horizon, dan daftar parameter.
+- Status parameter bisa `ambang_belum_diatur`; respons tingkat atas memakai status yang sama bila semua parameter yang diminta belum punya ambang.
 - Butuh token Sanctum dengan peran `admin` atau `petugas`; tanpa token `401`, kolam tidak ada `404`.
 
 ### Contoh permintaan
@@ -265,7 +288,7 @@ curl.exe --silent --show-error `
   "generated_at": "2026-12-08T12:00:00+00:00",
   "status": "ok",
   "status_reason": null,
-  "model": { "name": "Holt Linear", "version": "1.0", "method": "holt_linear_trend" },
+  "model": { "name": "Holt Linear", "version": "2.0", "method": "holt_damped_per_parameter" },
   "horizon_hours": 6,
   "step_minutes": 30,
   "parameters": {
@@ -277,15 +300,39 @@ curl.exe --silent --show-error `
       "direction": null,
       "points": 48,
       "reason": null,
+      "model": "baseline",
       "predictions": [
-        { "at": "2026-12-08T12:30:00+00:00", "value": 7.41, "lower": 7.33, "upper": 7.49 }
+        { "at": "2026-12-08T12:30:00+00:00", "value": 7.4, "lower": 7.32, "upper": 7.48 }
       ],
       "uncertainty": 0.11,
-      "trend": "up",
-      "trend_per_hour": 0.02,
+      "trend": "stable",
+      "trend_per_hour": 0.0,
       "threshold_eta": {
         "normal_min": null,
-        "normal_max": { "value": 8.5, "in_hours": 2.5, "at": "2026-12-08T14:30:00+00:00", "direction": "high" },
+        "normal_max": null,
+        "danger_min": null,
+        "danger_max": null
+      },
+      "anomaly": { "is_anomaly": false, "score": 0.4, "kind": null }
+    },
+    "temperature": {
+      "label": "Suhu",
+      "unit": "°C",
+      "current": 30.2,
+      "status": "normal",
+      "direction": null,
+      "points": 48,
+      "reason": null,
+      "model": "holt_damped",
+      "predictions": [
+        { "at": "2026-12-08T12:30:00+00:00", "value": 30.25, "lower": 30.05, "upper": 30.45 }
+      ],
+      "uncertainty": 0.32,
+      "trend": "up",
+      "trend_per_hour": 0.1,
+      "threshold_eta": {
+        "normal_min": null,
+        "normal_max": { "value": 32, "in_hours": 3.5, "at": "2026-12-08T15:30:00+00:00", "direction": "high" },
         "danger_min": null,
         "danger_max": null
       },
@@ -294,10 +341,10 @@ curl.exe --silent --show-error `
   },
   "recommendations": [
     {
-      "code": "forecast.warning.ph.high",
+      "code": "forecast.warning.temperature.high",
       "level": "warning",
-      "message": "Periksa pH dan kurangi sumber basa; lakukan penggantian air bertahap.",
-      "reason": "pH diperkirakan naik di atas 8,5 pH dalam ±2,5 jam.",
+      "message": "Periksa naungan dan sirkulasi agar suhu kolam turun.",
+      "reason": "Suhu diperkirakan naik di atas 32 °C dalam ±3,5 jam.",
       "disclaimer": "Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan."
     }
   ],
@@ -307,4 +354,4 @@ curl.exe --silent --show-error `
 
 ### Backtest
 
-`php artisan forecast:evaluate {--pond=} {--days=7}` memotong data historis, melatih model pada bagian awal, lalu membandingkan MAE/RMSE prediksi dengan baseline naif (nilai terakhir data latih). Perintah ini hanya membaca database dan dapat diulang. Deret dengan data kurang dilewati dan dihitung.
+`php artisan forecast:evaluate {--pond=} {--days=7}` mengurutkan data historis menurut waktu, melatih model hanya pada bagian sebelum jendela uji (walk-forward, tanpa kebocoran data masa depan), lalu membandingkan tiga model: baseline naif (nilai terakhir), Holt tanpa peredam (`phi=1`), dan Holt teredam (`phi` dari config). Perintah mencetak MAE dan RMSE per parameter serta menandai model terbaik. Pilihan model default di `config/forecast.php` diambil dari hasil perintah ini pada data simulasi. Perintah ini hanya membaca database dan dapat diulang. Deret dengan data kurang dilewati dan dihitung.

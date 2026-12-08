@@ -216,6 +216,42 @@ class SimulateSensorCommandTest extends TestCase
         $this->assertLessThan((int) config('aiot.device_offline_minutes', 5), abs($last->diffInMinutes(now())));
     }
 
+    public function test_realistis_scenario_has_daily_cycle_and_slow_drift(): void
+    {
+        $this->artisan('sensor:simulate', [
+            '--pond' => $this->pond->id,
+            '--scenario' => 'realistis',
+            '--hours' => 48,
+            '--interval' => 30,
+        ])->assertSuccessful();
+
+        $readings = $this->readings();
+
+        $this->assertCount(97, $readings, '48 jam / 30 menit = 96 langkah + pembacaan terakhir.');
+
+        $temperatures = $readings->pluck('temperature')->map(fn ($value): float => (float) $value);
+        $this->assertGreaterThan(2.0, $temperatures->max() - $temperatures->min(), 'Suhu harus punya pola harian.');
+
+        $first = $readings->first();
+        $last = $readings->last();
+        $this->assertGreaterThan(0.15, (float) $last->ph - (float) $first->ph, 'pH harus bergeser pelan.');
+        $this->assertGreaterThan(2.0, (float) $first->water_level - (float) $last->water_level, 'Level air harus turun pelan.');
+
+        $thresholds = Threshold::all()->keyBy('parameter');
+        foreach (SensorParameter::all() as $parameter) {
+            $threshold = $thresholds->get($parameter);
+            foreach ($readings as $reading) {
+                $value = (float) $reading->{$parameter};
+                if ($threshold->normal_min !== null) {
+                    $this->assertGreaterThanOrEqual((float) $threshold->normal_min, $value, "{$parameter} di bawah normal.");
+                }
+                if ($threshold->normal_max !== null) {
+                    $this->assertLessThanOrEqual((float) $threshold->normal_max, $value, "{$parameter} di atas normal.");
+                }
+            }
+        }
+    }
+
     public function test_legacy_mode_without_new_options_is_unchanged(): void
     {
         $this->artisan('sensor:simulate', [

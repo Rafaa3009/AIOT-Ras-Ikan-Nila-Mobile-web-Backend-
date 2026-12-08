@@ -27,6 +27,7 @@ class SimulateSensorCommand extends Command
         'level_rendah',
         'pulih',
         'celah_data',
+        'realistis',
     ];
 
     /**
@@ -46,7 +47,7 @@ class SimulateSensorCommand extends Command
      */
     protected $signature = 'sensor:simulate
                             {--pond= : ID kolam yang akan disimulasikan}
-                            {--scenario=normal : Skenario: normal|ph_rendah|amonia_tinggi|suhu_tinggi|level_rendah|pulih|celah_data}
+                            {--scenario=normal : Skenario: normal|ph_rendah|amonia_tinggi|suhu_tinggi|level_rendah|pulih|celah_data|realistis}
                             {--count=10 : Jumlah pembacaan (mode lama, dipakai bila --hours tidak diisi)}
                             {--interval= : Mode --hours: jarak antar pembacaan dalam menit (default 10). Mode lama: jeda detik (default 0)}
                             {--hours= : Rentang waktu ke belakang dalam jam; pembacaan disebar dari (sekarang - hours) sampai sekarang}
@@ -230,7 +231,7 @@ class SimulateSensorCommand extends Command
             }
 
             $progress = $i / $steps;
-            $payload = $this->generateWindowedData($scenario, $progress, $thresholds, $state, $i, $steps);
+            $payload = $this->generateWindowedData($scenario, $progress, $thresholds, $state, $i, $steps, $timestamp);
             $payload['recorded_at'] = $timestamp->toIso8601String();
 
             $result = $processor->process($device, $payload);
@@ -312,8 +313,13 @@ class SimulateSensorCommand extends Command
         $thresholds,
         array &$state,
         int $index,
-        int $steps
+        int $steps,
+        ?Carbon $timestamp = null
     ): array {
+        if ($scenario === 'realistis') {
+            return $this->generateRealisticData($thresholds, $state, $timestamp, $progress);
+        }
+
         $data = [];
 
         foreach (SensorParameter::all() as $parameter) {
@@ -364,6 +370,53 @@ class SimulateSensorCommand extends Command
         }
 
         return $data;
+    }
+
+    /**
+     * Skenario realistis: pola harian (suhu, kekeruhan, DO), pergeseran pH
+     * lambat, dan derau kecil. Semua nilai dijaga di dalam rentang normal.
+     *
+     * @param  Collection<string, Threshold>  $thresholds
+     * @param  array<string, float>  $state
+     * @return array<string, float>
+     */
+    protected function generateRealisticData($thresholds, array &$state, ?Carbon $timestamp, float $progress): array
+    {
+        $hour = $timestamp !== null
+            ? ((int) $timestamp->format('G')) + ((int) $timestamp->format('i')) / 60
+            : 0.0;
+
+        $data = [
+            SensorParameter::PH => 6.9 + 0.35 * $progress + $this->noise(0.03),
+            SensorParameter::TEMPERATURE => 28.5 + 1.5 * sin(2 * M_PI * ($hour - 8) / 24) + $this->noise(0.2),
+            SensorParameter::AMMONIA => 0.018 + 0.006 * $progress + $this->noise(0.0008),
+            SensorParameter::TURBIDITY => 30.0 + 7.0 * sin(2 * M_PI * ($hour - 6) / 24) + $this->noise(1.5),
+            SensorParameter::DISSOLVED_OXYGEN => 6.6 - 0.8 * sin(2 * M_PI * ($hour - 8) / 24) + $this->noise(0.1),
+            SensorParameter::WATER_LEVEL => 88.0 - 4.0 * $progress + $this->noise(0.4),
+        ];
+
+        foreach (SensorParameter::all() as $parameter) {
+            $threshold = $thresholds->get($parameter);
+            [$low, $high] = $this->normalBand($parameter, $threshold);
+            $margin = 0.05 * ($high - $low);
+
+            $value = $this->clamp($data[$parameter], $low + $margin, $high - $margin);
+            $value = $this->clamp($value, $this->physicalMin($parameter), $this->physicalMax($parameter));
+            $value = round($value, $this->precision($parameter));
+
+            $state[$parameter] = $value;
+            $data[$parameter] = $value;
+        }
+
+        return $data;
+    }
+
+    /**
+     * Derau seragam simetris dalam rentang +/- $amplitude.
+     */
+    protected function noise(float $amplitude): float
+    {
+        return ($this->randomFloat() - 0.5) * 2 * $amplitude;
     }
 
     /**
