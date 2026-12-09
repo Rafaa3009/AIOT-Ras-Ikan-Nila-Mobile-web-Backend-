@@ -346,11 +346,42 @@
                                             <span x-show="item.level !== 'danger'"><x-icon name="alert-triangle" size="w-4 h-4" /></span>
                                         </span>
                                         <span class="min-w-0">
-                                            <span class="block text-xs font-semibold text-text break-words" x-text="item.message"></span>
+                                            <span class="block text-xs font-semibold text-text break-words"
+                                                  x-show="item.type === 'detection'" x-cloak>
+                                                Deteksi kamera:
+                                                <span x-text="item.detection_label_name || 'Tidak dikenal'"></span>
+                                            </span>
+                                            <span class="block text-xs font-semibold text-text break-words"
+                                                  x-show="item.type !== 'detection'"
+                                                  x-text="item.message"></span>
+
+                                            <span class="mt-1 flex flex-wrap items-center gap-1.5" x-show="item.type === 'detection'" x-cloak>
+                                                <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"
+                                                      :class="item.level === 'danger' ? 'bg-danger-bg text-danger-on border-danger' : 'bg-warning-bg text-warning-on border-warning'">
+                                                    <span x-show="item.level === 'danger'"><x-icon name="x-circle" size="w-4 h-4" /></span>
+                                                    <span x-show="item.level !== 'danger'"><x-icon name="alert-triangle" size="w-4 h-4" /></span>
+                                                    <span x-text="levelWord(item.level)"></span>
+                                                </span>
+                                                <span class="text-xs text-muted">
+                                                    <span x-text="item.detection_count ?? 1"></span> ikan
+                                                </span>
+                                            </span>
+
                                             <span class="block text-xs text-muted mt-0.5">
                                                 <span x-text="item.pond_name"></span> &bull;
-                                                <span x-text="item.time"></span> WIB &bull;
-                                                <span x-text="item.relative"></span>
+                                                <template x-if="item.type === 'detection'">
+                                                    <span>
+                                                        Terakhir terlihat
+                                                        <span x-text="item.detection_last_seen_time"></span> WIB &bull;
+                                                        <span x-text="item.detection_last_seen_relative"></span>
+                                                    </span>
+                                                </template>
+                                                <template x-if="item.type !== 'detection'">
+                                                    <span>
+                                                        <span x-text="item.time"></span> WIB &bull;
+                                                        <span x-text="item.relative"></span>
+                                                    </span>
+                                                </template>
                                             </span>
                                         </span>
                                     </a>
@@ -424,10 +455,23 @@
                 </span>
 
                 <div class="min-w-0 flex-1">
-                    <p class="text-xs font-semibold" x-text="levelWord(item.level) + ': ' + item.message"></p>
+                    <p class="text-xs font-semibold"
+                       x-show="item.type !== 'detection'"
+                       x-text="levelWord(item.level) + ': ' + item.message"></p>
+                    <p class="text-xs font-semibold" x-show="item.type === 'detection'" x-cloak>
+                        <span x-text="levelWord(item.level)"></span>: Deteksi kamera &mdash;
+                        <span x-text="item.detection_label_name || 'Tidak dikenal'"></span>
+                        <span class="font-normal">(<span x-text="item.detection_count ?? 1"></span> ikan)</span>
+                    </p>
                     <p class="text-xs opacity-90 mt-0.5">
                         <span x-text="item.pond_name"></span> &bull;
-                        <span x-text="item.time"></span> WIB
+                        <span x-show="item.type !== 'detection'" x-text="item.time"></span>
+                        <span x-show="item.type === 'detection'" x-cloak
+                              x-text="'Terakhir ' + item.detection_last_seen_time"></span>
+                        WIB
+                    </p>
+                    <p class="mt-1 text-xs opacity-90" x-show="item.type === 'detection'" x-cloak>
+                        Dugaan awal, bukan diagnosis. Konfirmasi ke petugas atau ahli.
                     </p>
                     <a :href="`/ponds/${item.pond_id}`" class="inline-block mt-1.5 text-xs font-semibold underline">
                         Lihat kolam

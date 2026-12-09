@@ -1,16 +1,16 @@
 <x-layouts.app title="Daftar Peringatan">
     <x-slot:header>
-        Pusat Peringatan Sensor
+        Pusat Peringatan
     </x-slot:header>
 
     <!-- Toolbar Filter -->
     <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface border border-border p-4 rounded-xl shadow-2xs">
         <div>
             <h2 class="text-base font-bold text-text">
-                Peringatan Anomali Sensor
+                Peringatan Sensor dan Deteksi Kamera
             </h2>
             <p class="text-xs text-muted mt-0.5">
-                Daftar peringatan batas ambang kualitas air yang dipicu sistem.
+                Daftar peringatan batas ambang kualitas air dan hasil deteksi kamera. Hasil deteksi adalah dugaan awal, bukan diagnosis.
             </p>
         </div>
 
@@ -36,7 +36,7 @@
 
     <!-- Daftar Peringatan -->
     @if($alerts->isEmpty())
-        <x-empty-state title="Tidak ada peringatan" description="Tidak ada peringatan sensor yang sesuai dengan filter yang dipilih." icon="bell" />
+        <x-empty-state title="Tidak ada peringatan" description="Tidak ada peringatan sensor maupun deteksi kamera yang sesuai dengan filter yang dipilih." icon="bell" />
     @else
         <div class="space-y-3 mb-6">
             @foreach($alerts as $alert)

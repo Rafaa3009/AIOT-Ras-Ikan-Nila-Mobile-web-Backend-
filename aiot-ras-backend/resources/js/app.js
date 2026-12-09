@@ -554,3 +554,16 @@ Alpine.start();
             if (status) status.textContent = 'Prediksi tidak dapat dimuat. Muat ulang halaman ini.';
         });
 })();
+
+// Kartu "Deteksi kamera" juga hanya ada di Detail Kolam. Modul dimuat terpisah
+// agar halaman lain tidak mengunduh kode deteksi maupun pembaca snapshot.
+(() => {
+    if (!document.querySelector('[data-detection-card]')) return;
+
+    import('./detection-card')
+        .then((module) => module.initDetectionCard())
+        .catch(() => {
+            const status = document.querySelector('[data-detection-status]');
+            if (status) status.textContent = 'Deteksi kamera tidak dapat dimuat. Muat ulang halaman ini.';
+        });
+})();

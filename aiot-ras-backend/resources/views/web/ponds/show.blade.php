@@ -312,6 +312,218 @@
         </div>
     </section>
 
+    <!-- Kartu Deteksi Kamera (kerangka Blade; data diambil lewat JS) -->
+    @php
+    $detectionLabels = \App\Support\FishHealthCatalog::all();
+    @endphp
+    <section id="deteksi-kamera-card"
+             data-detection-card
+             data-detection-latest-url="{{ url('/api/v1/ponds/'.$pond->id.'/detections/latest') }}"
+             data-detection-history-url="{{ url('/api/v1/ponds/'.$pond->id.'/detections') }}"
+             class="mb-8 bg-surface border border-border rounded-2xl p-5 shadow-2xs"
+             aria-labelledby="detection-title">
+        <div class="mb-4 flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
+            <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-tint text-primary">
+                        <x-icon name="camera" size="w-5 h-5" />
+                    </span>
+                    <h3 id="detection-title" class="text-base font-bold text-text">Deteksi kamera</h3>
+                </div>
+                <p class="mt-1 text-xs text-muted">
+                    Hasil deteksi kesehatan ikan dari kamera kolam atau unggahan sampel. Semua hasil adalah
+                    <strong>dugaan awal</strong>, bukan diagnosis.
+                </p>
+            </div>
+
+            <button type="button" data-detection-refresh
+                    class="inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-xl border border-border bg-surface-alt px-3 text-xs font-semibold text-text transition duration-150 hover:bg-surface focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60">
+                <x-icon name="refresh" size="w-4 h-4" />
+                <span data-detection-refresh-label>Segarkan</span>
+            </button>
+        </div>
+
+        <p data-detection-status role="status" aria-live="polite" class="mb-3 text-xs text-muted">
+            Memuat deteksi…
+        </p>
+
+        <div data-detection-loading class="space-y-3" aria-hidden="true">
+            <div class="h-4 w-40 rounded bg-surface-alt motion-safe:animate-pulse"></div>
+            <div class="h-20 w-full rounded-xl bg-surface-alt motion-safe:animate-pulse"></div>
+            <div class="h-32 w-full rounded-xl bg-surface-alt motion-safe:animate-pulse"></div>
+        </div>
+
+        <div data-detection-error hidden style="display: none" role="alert"
+             class="mb-3 flex flex-col gap-2 rounded-xl border border-danger/40 bg-danger-bg px-3 py-2 text-xs text-danger-on sm:flex-row sm:items-center sm:justify-between">
+            <span class="flex items-center gap-1.5">
+                <x-icon name="alert-triangle" size="w-4 h-4" class="text-danger" />
+                <span data-detection-error-text>Deteksi gagal dimuat.</span>
+            </span>
+            <button type="button" data-detection-retry
+                    class="inline-flex min-h-11 items-center justify-center rounded-xl border border-danger/40 px-3 font-semibold text-danger-on transition duration-150 hover:bg-surface/50">
+                Coba lagi
+            </button>
+        </div>
+
+        <div data-detection-empty hidden style="display: none"
+             class="rounded-xl border border-dashed border-border bg-surface-alt/50 px-4 py-6 text-center">
+            <span class="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-primary-tint text-primary">
+                <x-icon name="camera" size="w-5 h-5" />
+            </span>
+            <p data-detection-empty-title class="text-sm font-semibold text-text">Belum ada deteksi kamera</p>
+            <p data-detection-empty-text class="mt-1 text-xs text-muted">
+                Perangkat kamera belum mengirimkan hasil deteksi untuk kolam ini.
+            </p>
+        </div>
+
+        <div data-detection-content hidden style="display: none">
+            <div class="mb-5">
+                <h4 class="mb-2 text-sm font-bold text-text">Deteksi terbaru per label</h4>
+                <ul data-detection-latest class="grid grid-cols-1 gap-3 sm:grid-cols-2"></ul>
+            </div>
+
+            <div data-detection-recommendations-wrap hidden style="display: none" class="mb-5">
+                <h4 class="mb-1 text-sm font-bold text-text">Rekomendasi tindakan</h4>
+                <p class="mb-2 text-xs text-muted">
+                    Urutan saran gabungan dari deteksi dan kondisi sensor terakhir.
+                </p>
+                <ul data-detection-recommendations class="space-y-2"></ul>
+            </div>
+
+            <div data-detection-history-section class="border-t border-border pt-4">
+                <div class="mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                    <h4 class="text-sm font-bold text-text">Riwayat deteksi</h4>
+                    <p data-detection-history-summary role="status" aria-live="polite" class="text-xs text-muted"></p>
+                </div>
+
+                <form data-detection-filters class="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                    <label class="flex min-w-0 flex-col gap-1 text-xs text-muted">
+                        <span>Label</span>
+                        <select data-detection-filter-label
+                                class="min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary">
+                            <option value="">Semua label</option>
+                            @foreach($detectionLabels as $labelKey => $labelData)
+                                <option value="{{ $labelKey }}">{{ $labelData['name'] ?? $labelKey }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+
+                    <label class="flex min-w-0 flex-col gap-1 text-xs text-muted">
+                        <span>Mode</span>
+                        <select data-detection-filter-mode
+                                class="min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary">
+                            <option value="">Semua mode</option>
+                            <option value="kolam">Kolam</option>
+                            <option value="sampel">Sampel</option>
+                        </select>
+                    </label>
+
+                    <label class="flex min-w-0 flex-col gap-1 text-xs text-muted">
+                        <span>Dari tanggal</span>
+                        <input type="date" data-detection-filter-from
+                               class="min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary">
+                    </label>
+
+                    <label class="flex min-w-0 flex-col gap-1 text-xs text-muted">
+                        <span>Sampai tanggal</span>
+                        <input type="date" data-detection-filter-to
+                               class="min-h-11 w-full rounded-xl border border-border bg-surface px-3 text-xs text-text focus:outline-none focus:ring-2 focus:ring-primary">
+                    </label>
+
+                    <div class="flex items-end">
+                        <button type="submit" data-detection-filter-apply
+                                class="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-border bg-surface-alt px-3 text-xs font-semibold text-text transition duration-150 hover:bg-surface focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60">
+                            Terapkan filter
+                        </button>
+                    </div>
+                </form>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs text-text table-stack">
+                        <caption class="sr-only">Riwayat deteksi kamera kolam ini</caption>
+                        <thead class="bg-surface-alt text-xs text-muted">
+                            <tr>
+                                <th scope="col" class="px-3 py-2 font-semibold">Snapshot</th>
+                                <th scope="col" class="px-3 py-2 font-semibold">Waktu (WIB)</th>
+                                <th scope="col" class="px-3 py-2 font-semibold">Label</th>
+                                <th scope="col" class="px-3 py-2 font-semibold">Tingkat</th>
+                                <th scope="col" class="px-3 py-2 text-right font-semibold">Keyakinan</th>
+                                <th scope="col" class="px-3 py-2 text-right font-semibold">Jumlah</th>
+                                <th scope="col" class="px-3 py-2 font-semibold">Mode</th>
+                            </tr>
+                        </thead>
+                        <tbody data-detection-history-body class="divide-y divide-border"></tbody>
+                    </table>
+                </div>
+
+                <div class="mt-3 flex items-center justify-between gap-3 text-xs text-muted">
+                    <span data-detection-page-info>Halaman 1 dari 1</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" data-detection-prev disabled
+                                class="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-surface px-3 transition duration-150 hover:bg-surface-alt disabled:opacity-40">
+                            Sebelumnya
+                        </button>
+                        <button type="button" data-detection-next disabled
+                                class="inline-flex min-h-11 items-center justify-center rounded-xl border border-border bg-surface px-3 transition duration-150 hover:bg-surface-alt disabled:opacity-40">
+                            Berikutnya
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <p class="mt-4 border-t border-border pt-3 text-xs text-muted">
+            <strong>Hasil deteksi adalah dugaan awal, bukan diagnosis.</strong>
+            Konfirmasi kondisi ikan secara langsung kepada petugas atau ahli sebelum mengambil tindakan.
+        </p>
+
+        {{-- Dialog pratinjau snapshot; fokus dikunci oleh pengelola dialog di app.js. --}}
+        <div data-detection-dialog hidden style="display: none"
+             role="dialog" aria-modal="true" aria-labelledby="detection-dialog-title"
+             class="fixed inset-0 z-[70] flex items-center justify-center p-4">
+            <div data-detection-dialog-backdrop aria-hidden="true"
+                 class="absolute inset-0 h-full w-full cursor-default app-scrim"></div>
+            <div class="relative z-10 w-full max-w-2xl rounded-2xl border border-border bg-surface p-4 shadow-lg">
+                <div class="mb-3 flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h2 id="detection-dialog-title" class="text-base font-semibold text-text">Snapshot deteksi</h2>
+                        <p data-detection-dialog-caption class="mt-1 text-xs text-muted"></p>
+                    </div>
+                    <button type="button" data-detection-dialog-close aria-label="Tutup pratinjau snapshot"
+                            class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-alt text-text transition duration-150 hover:bg-surface focus:outline-none focus:ring-2 focus:ring-primary">
+                        <x-icon name="x" size="w-4 h-4" />
+                    </button>
+                </div>
+                <img data-detection-dialog-img alt="" class="mx-auto max-h-[70vh] w-auto max-w-full rounded-xl border border-border" hidden style="display: none">
+                <p data-detection-dialog-error hidden style="display: none" class="mt-2 text-xs text-danger">
+                    Snapshot gagal dimuat. Coba tutup lalu buka kembali.
+                </p>
+                <p class="mt-2 text-xs text-muted">
+                    Snapshot bersifat privat dan hanya dapat dibuka oleh pengguna yang sudah masuk.
+                </p>
+            </div>
+        </div>
+
+        {{-- Templat chip/ikon agar JavaScript memakai token dan ikon yang sama dengan Blade. --}}
+        <div hidden aria-hidden="true">
+            <template data-detection-chip="info"><x-status-chip status="info" /></template>
+            <template data-detection-chip="waspada"><x-status-chip status="warning" /></template>
+            <template data-detection-chip="bahaya"><x-status-chip status="danger" /></template>
+            <template data-detection-mode="kolam">
+                <span class="inline-flex items-center gap-1 text-xs text-muted">
+                    <x-icon name="fish" size="w-4 h-4" />
+                    <span>Kolam</span>
+                </span>
+            </template>
+            <template data-detection-mode="sampel">
+                <span class="inline-flex items-center gap-1 text-xs text-muted">
+                    <x-icon name="image" size="w-4 h-4" />
+                    <span>Sampel</span>
+                </span>
+            </template>
+        </div>
+    </section>
+
     <!-- Grafik Interaktif Time-Series (Chart.js via Alpine.js) -->
     <div class="mb-8 bg-surface border border-border rounded-2xl p-5 shadow-2xs"
          x-data="{

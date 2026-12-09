@@ -159,6 +159,16 @@ const showForegroundToast = (payload) => {
     text.className = 'min-w-0 flex-1';
     text.textContent = `${title}. ${body}`;
 
+    // Tautan ke kolam bila payload membawa pond_id (termasuk deteksi kamera).
+    const pondId = data.pond_id ? String(data.pond_id) : null;
+    if (pondId) {
+        const link = document.createElement('a');
+        link.href = `/ponds/${pondId}`;
+        link.className = 'mt-1 inline-block font-semibold underline';
+        link.textContent = 'Lihat kolam';
+        text.append(document.createElement('br'), link);
+    }
+
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg hover:bg-surface/60';

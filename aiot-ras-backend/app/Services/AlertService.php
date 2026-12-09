@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Jobs\SendAlertPush;
 use App\Models\Alert;
+use App\Support\FishHealthCatalog;
 use App\Support\TimeDisplay;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
@@ -26,16 +27,34 @@ class AlertService
             ? Alert::LEVEL_DANGER
             : ((clone $unread)->exists() ? Alert::LEVEL_WARNING : null);
 
-        $alerts = $unread->limit(5)->get()->map(fn (Alert $alert): array => [
-            'id' => $alert->id,
-            'pond_id' => $alert->pond_id,
-            'pond_name' => $alert->pond?->name ?? 'Kolam',
-            'level' => $alert->level,
-            'message' => $alert->message,
-            'triggered_at' => $alert->triggered_at?->toIso8601String(),
-            'time' => TimeDisplay::wib($alert->triggered_at),
-            'relative' => TimeDisplay::relative($alert->triggered_at),
-        ])->all();
+        $alerts = $unread->limit(5)->get()->map(function (Alert $alert): array {
+            $isDetection = $alert->type === Alert::TYPE_DETECTION;
+            $label = $isDetection
+                ? FishHealthCatalog::describe((string) $alert->detection_label)
+                : null;
+            $lastSeen = $isDetection
+                ? ($alert->detection_last_seen_at ?? $alert->triggered_at)
+                : $alert->triggered_at;
+
+            return [
+                'id' => $alert->id,
+                'pond_id' => $alert->pond_id,
+                'pond_name' => $alert->pond?->name ?? 'Kolam',
+                'level' => $alert->level,
+                'message' => $alert->message,
+                'triggered_at' => $alert->triggered_at?->toIso8601String(),
+                'time' => TimeDisplay::wib($alert->triggered_at),
+                'relative' => TimeDisplay::relative($alert->triggered_at),
+                // Field deteksi bersifat aditif; peringatan sensor tetap null.
+                'type' => $alert->type ?? Alert::TYPE_SENSOR,
+                'detection_label' => $alert->detection_label,
+                'detection_label_name' => $label['name'] ?? null,
+                'detection_count' => $alert->detection_count,
+                'detection_last_seen_at' => $alert->detection_last_seen_at?->toIso8601String(),
+                'detection_last_seen_time' => $isDetection ? TimeDisplay::wib($lastSeen) : null,
+                'detection_last_seen_relative' => $isDetection ? TimeDisplay::relative($lastSeen) : null,
+            ];
+        })->all();
 
         return [
             'unread_count' => $unreadCount,
