@@ -41,7 +41,13 @@ class _FakeAlertRepository implements AlertRepository {
     final updated = AlertModel(
       id: old.id,
       pondId: old.pondId,
+      type: old.type,
       parameter: old.parameter,
+      detectionLabel: old.detectionLabel,
+      detectionLabelName: old.detectionLabelName,
+      detectionLevel: old.detectionLevel,
+      detectionCount: old.detectionCount,
+      detectionLastSeenAt: old.detectionLastSeenAt,
       level: old.level,
       direction: old.direction,
       value: old.value,
@@ -74,6 +80,34 @@ AlertModel _alert(
   resolvedAt: resolvedAt?.toUtc().toIso8601String(),
   readAt: readAt?.toUtc().toIso8601String(),
   isActive: active,
+);
+
+AlertModel _detectionAlert(
+  int id, {
+  String? label = 'ikan_mati',
+  String? labelName = 'Ikan Mati',
+  String? detectionLevel = 'bahaya',
+  int? count = 3,
+  String? lastSeen = '2026-12-09T01:30:00Z',
+  String level = 'danger',
+  String message = 'Terdeteksi Ikan Mati',
+  double value = 0.9,
+}) => AlertModel(
+  id: id,
+  pondId: 1,
+  type: 'detection',
+  parameter: 'deteksi',
+  detectionLabel: label,
+  detectionLabelName: labelName,
+  detectionLevel: detectionLevel,
+  detectionCount: count,
+  detectionLastSeenAt: lastSeen,
+  level: level,
+  direction: 'high',
+  value: value,
+  message: message,
+  triggeredAt: DateTime.utc(2026, 12, 9, 1, 30).toIso8601String(),
+  isActive: true,
 );
 
 void main() {
@@ -186,6 +220,77 @@ void main() {
 
       expect(find.text('Tidak ada peringatan.'), findsOneWidget);
       expect(find.byKey(const Key('alert-group-danger')), findsNothing);
+    });
+
+    testWidgets(
+      'kartu deteksi menampilkan label, jumlah, waktu terakhir, dan chip tingkat',
+      (tester) async {
+        await pumpAlerts(tester, [_detectionAlert(10)]);
+
+        expect(find.text('Ikan Mati'), findsOneWidget);
+        expect(find.text('Jumlah: 3 ikan'), findsOneWidget);
+        expect(find.textContaining('Terakhir terlihat'), findsOneWidget);
+        expect(find.textContaining('9 Des 2026, 08:30 WIB'), findsOneWidget);
+        expect(find.byKey(const Key('status-chip-danger')), findsOneWidget);
+        // Keyakinan tidak boleh tampil sebagai nilai sensor.
+        expect(find.textContaining('0,9'), findsNothing);
+      },
+    );
+
+    testWidgets('kartu deteksi menyembunyikan jumlah dan waktu yang null', (
+      tester,
+    ) async {
+      await pumpAlerts(tester, [
+        _detectionAlert(
+          11,
+          count: null,
+          lastSeen: null,
+          message: 'Terdeteksi tanpa detail',
+        ),
+      ]);
+
+      expect(find.textContaining('Jumlah'), findsNothing);
+      expect(find.textContaining('ikan'), findsNothing);
+      expect(find.textContaining('Terakhir terlihat'), findsNothing);
+      expect(find.textContaining('null'), findsNothing);
+    });
+
+    testWidgets('label deteksi tidak dikenal tidak memakai chip tingkat', (
+      tester,
+    ) async {
+      await pumpAlerts(tester, [
+        _detectionAlert(
+          12,
+          label: 'tidak_dikenal',
+          labelName: 'Tidak dikenal',
+          detectionLevel: 'info',
+          level: 'warning',
+        ),
+      ]);
+
+      expect(find.text('Tidak dikenal'), findsOneWidget);
+      expect(find.byKey(const Key('status-chip-info')), findsNothing);
+      expect(find.byKey(const Key('status-chip-warning')), findsNothing);
+      expect(find.byKey(const Key('status-chip-danger')), findsNothing);
+    });
+
+    testWidgets('waktu terakhir terlihat dengan offset +07:00 tidak bergeser', (
+      tester,
+    ) async {
+      await pumpAlerts(tester, [
+        _detectionAlert(13, lastSeen: '2026-12-09T08:30:00+07:00'),
+      ]);
+
+      expect(find.textContaining('9 Des 2026, 08:30 WIB'), findsOneWidget);
+    });
+
+    testWidgets('peringatan sensor lama tetap menampilkan nilai sensor', (
+      tester,
+    ) async {
+      await pumpAlerts(tester, [_alert(1, level: 'warning', active: true)]);
+
+      expect(find.text('pH'), findsOneWidget);
+      expect(find.text('6,20 pH'), findsOneWidget);
     });
   });
 }

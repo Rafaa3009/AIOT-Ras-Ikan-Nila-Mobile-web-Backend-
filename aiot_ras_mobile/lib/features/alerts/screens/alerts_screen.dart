@@ -112,7 +112,8 @@ class AlertsScreen extends ConsumerWidget {
         markAsRead(alert);
       }
       final ponds = ref.read(pondListProvider).value ?? [];
-      final pond = ponds.where((p) => p.id == alert.pondId).firstOrNull ??
+      final pond =
+          ponds.where((p) => p.id == alert.pondId).firstOrNull ??
           PondModel(
             id: alert.pondId,
             name: 'Kolam ${alert.pondId}',
@@ -122,9 +123,7 @@ class AlertsScreen extends ConsumerWidget {
             deviceOffline: false,
           );
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PondDetailScreen(pond: pond),
-        ),
+        MaterialPageRoute<void>(builder: (_) => PondDetailScreen(pond: pond)),
       );
     }
 
@@ -188,12 +187,10 @@ class AlertsScreen extends ConsumerWidget {
       loading: () => Scaffold(
         appBar: AppBar(title: const Text(AppStrings.alertsTitle)),
         body: const SafeArea(
-          child: AppPage(
-            child: Center(child: CircularProgressIndicator()),
-          ),
+          child: AppPage(child: Center(child: CircularProgressIndicator())),
         ),
       ),
-        error: (err, _) => Scaffold(
+      error: (err, _) => Scaffold(
         appBar: AppBar(title: const Text(AppStrings.alertsTitle)),
         body: SafeArea(
           child: AppPage(
@@ -244,21 +241,24 @@ class AlertsScreen extends ConsumerWidget {
           key: ValueKey<String>('alert-day-entrance-$dayIndex'),
           index: entranceIndex++,
           child: Padding(
-          padding: EdgeInsets.fromLTRB(2, dayIndex == 0 ? 4 : 16, 2, 6),
-          child: Row(
-            children: [
-              Icon(Icons.calendar_today_outlined,
-                  size: 14, color: context.tokens.muted),
-              const SizedBox(width: 6),
-              Text(
-                dayLabel,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: context.tokens.muted,
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-            ],
-          ),
+            padding: EdgeInsets.fromLTRB(2, dayIndex == 0 ? 4 : 16, 2, 6),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.calendar_today_outlined,
+                  size: 14,
+                  color: context.tokens.muted,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  dayLabel,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: context.tokens.muted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -270,15 +270,15 @@ class AlertsScreen extends ConsumerWidget {
             key: ValueKey<String>('alert-danger-entrance-$dayIndex'),
             index: entranceIndex++,
             child: _Group(
-            key: dayIndex == 0
-                ? const Key('alert-group-danger')
-                : Key('alert-group-danger-$dayIndex'),
-            title: AppStrings.groupDanger,
-            icon: Icons.dangerous_outlined,
-            tone: _GroupTone.danger,
-            alerts: danger,
-            onMarkAsRead: onMarkAsRead,
-            onTap: onTap,
+              key: dayIndex == 0
+                  ? const Key('alert-group-danger')
+                  : Key('alert-group-danger-$dayIndex'),
+              title: AppStrings.groupDanger,
+              icon: Icons.dangerous_outlined,
+              tone: _GroupTone.danger,
+              alerts: danger,
+              onMarkAsRead: onMarkAsRead,
+              onTap: onTap,
             ),
           ),
         );
@@ -291,15 +291,15 @@ class AlertsScreen extends ConsumerWidget {
             key: ValueKey<String>('alert-warning-entrance-$dayIndex'),
             index: entranceIndex++,
             child: _Group(
-            key: dayIndex == 0
-                ? const Key('alert-group-warning')
-                : Key('alert-group-warning-$dayIndex'),
-            title: AppStrings.groupWarning,
-            icon: Icons.warning_amber_rounded,
-            tone: _GroupTone.warning,
-            alerts: warning,
-            onMarkAsRead: onMarkAsRead,
-            onTap: onTap,
+              key: dayIndex == 0
+                  ? const Key('alert-group-warning')
+                  : Key('alert-group-warning-$dayIndex'),
+              title: AppStrings.groupWarning,
+              icon: Icons.warning_amber_rounded,
+              tone: _GroupTone.warning,
+              alerts: warning,
+              onMarkAsRead: onMarkAsRead,
+              onTap: onTap,
             ),
           ),
         );
@@ -312,15 +312,15 @@ class AlertsScreen extends ConsumerWidget {
             key: ValueKey<String>('alert-resolved-entrance-$dayIndex'),
             index: entranceIndex++,
             child: _Group(
-            key: dayIndex == 0
-                ? const Key('alert-group-resolved')
-                : Key('alert-group-resolved-$dayIndex'),
-            title: AppStrings.groupResolved,
-            icon: Icons.check_circle_outline,
-            tone: _GroupTone.done,
-            alerts: resolved,
-            onMarkAsRead: onMarkAsRead,
-            onTap: onTap,
+              key: dayIndex == 0
+                  ? const Key('alert-group-resolved')
+                  : Key('alert-group-resolved-$dayIndex'),
+              title: AppStrings.groupResolved,
+              icon: Icons.check_circle_outline,
+              tone: _GroupTone.done,
+              alerts: resolved,
+              onMarkAsRead: onMarkAsRead,
+              onTap: onTap,
             ),
           ),
         );
@@ -439,8 +439,28 @@ class _AlertCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final theme = Theme.of(context);
-    final meta = SensorConstants.findByKey(alert.parameter);
+    final isDetection = alert.isDetection;
+    final meta = isDetection
+        ? null
+        : SensorConstants.findByKey(alert.parameter);
     final isResolved = !alert.isActive;
+    final displayTitle = isDetection
+        ? (alert.detectionLabelName ?? 'Deteksi kamera')
+        : (meta?.label ?? alert.parameter);
+
+    final String? chipLevel;
+    if (isDetection) {
+      chipLevel = alert.isUnknownDetection
+          ? null
+          : switch (alert.detectionLevel) {
+              'bahaya' => 'danger',
+              'waspada' => 'warning',
+              'info' => 'info',
+              _ => alert.level,
+            };
+    } else {
+      chipLevel = alert.level;
+    }
 
     // Aksen warna: Pulih = normalColor (hijau), selain itu sesuai level
     final accent = isResolved
@@ -480,7 +500,7 @@ class _AlertCard extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      meta?.label ?? alert.parameter,
+                      displayTitle,
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: t.text,
                         fontWeight: FontWeight.w700,
@@ -525,8 +545,11 @@ class _AlertCard extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.check_circle,
-                                size: 14, color: t.normalColor),
+                            Icon(
+                              Icons.check_circle,
+                              size: 14,
+                              color: t.normalColor,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               AppStrings.statusRecovered,
@@ -538,8 +561,8 @@ class _AlertCard extends StatelessWidget {
                           ],
                         ),
                       )
-                    else
-                      StatusChip(level: alert.level),
+                    else if (chipLevel != null)
+                      StatusChip(level: chipLevel),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -556,20 +579,36 @@ class _AlertCard extends StatelessWidget {
                   runSpacing: 2,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    _MetaLine(
-                      icon: Icons.schedule,
-                      text:
-                          '${DateFormatter.formatDateTime(alert.triggeredAt)} '
-                          '${DateFormatter.wibLabel}',
-                    ),
-                    _MetaLine(
-                      icon: Icons.speed,
-                      text: NumberFormatter.withUnit(
-                        alert.value,
-                        meta?.decimalPlaces ?? 2,
-                        meta?.unit ?? '',
+                    if (isDetection) ...[
+                      if (alert.detectionCount != null)
+                        _MetaLine(
+                          icon: Icons.set_meal_outlined,
+                          text: 'Jumlah: ${alert.detectionCount} ikan',
+                        ),
+                      if (alert.detectionLastSeenAt != null)
+                        _MetaLine(
+                          icon: Icons.schedule,
+                          text:
+                              'Terakhir terlihat '
+                              '${DateFormatter.formatDateTime(alert.detectionLastSeenAt)} '
+                              '${DateFormatter.wibLabel}',
+                        ),
+                    ] else ...[
+                      _MetaLine(
+                        icon: Icons.schedule,
+                        text:
+                            '${DateFormatter.formatDateTime(alert.triggeredAt)} '
+                            '${DateFormatter.wibLabel}',
                       ),
-                    ),
+                      _MetaLine(
+                        icon: Icons.speed,
+                        text: NumberFormatter.withUnit(
+                          alert.value,
+                          meta?.decimalPlaces ?? 2,
+                          meta?.unit ?? '',
+                        ),
+                      ),
+                    ],
                     if (isResolved && alert.resolvedAt != null)
                       _MetaLine(
                         icon: Icons.task_alt,

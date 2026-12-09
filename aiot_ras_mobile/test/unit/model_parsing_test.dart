@@ -235,6 +235,73 @@ void main() {
       expect(alert.value, 6.2);
       expect(alert.isUnread, isTrue);
       expect(alert.isActive, isTrue);
+      expect(alert.type, 'sensor');
+      expect(alert.isDetection, isFalse);
+      expect(alert.detectionLabel, isNull);
+      expect(alert.detectionCount, isNull);
+    });
+
+    test('AlertModel membaca field deteksi aditif dari GET /api/alerts', () {
+      final json = <String, dynamic>{
+        'id': 9,
+        'pond_id': 2,
+        'type': 'detection',
+        'parameter': 'deteksi',
+        'detection_label': 'ikan_mati',
+        'detection_label_name': 'Ikan Mati',
+        'detection_level': 'bahaya',
+        'detection_count': 3,
+        'detection_last_seen_at': '2026-12-09T01:30:00+00:00',
+        'level': 'danger',
+        'direction': 'high',
+        'value': 0.9,
+        'message': 'Terdeteksi Ikan Mati (3 ikan).',
+        'triggered_at': '2026-12-09T01:30:00+00:00',
+        'resolved_at': null,
+        'read_at': null,
+        'is_active': true,
+      };
+
+      final alert = AlertModel.fromJson(json);
+
+      expect(alert.type, 'detection');
+      expect(alert.isDetection, isTrue);
+      expect(alert.detectionLabel, 'ikan_mati');
+      expect(alert.detectionLabelName, 'Ikan Mati');
+      expect(alert.detectionLevel, 'bahaya');
+      expect(alert.detectionCount, 3);
+      expect(alert.detectionLastSeenAt, '2026-12-09T01:30:00+00:00');
+      expect(alert.isUnknownDetection, isFalse);
+    });
+
+    test('AlertModel tahan field deteksi null tanpa melempar exception', () {
+      final json = <String, dynamic>{
+        'id': 10,
+        'pond_id': 2,
+        'type': 'detection',
+        'parameter': 'deteksi',
+        'detection_label': 'tidak_dikenal',
+        'detection_label_name': 'Tidak dikenal',
+        'detection_level': 'info',
+        'detection_count': null,
+        'detection_last_seen_at': null,
+        'level': 'warning',
+        'direction': 'high',
+        'value': null,
+        'message': '',
+        'triggered_at': '2026-12-09T02:00:00+00:00',
+        'resolved_at': null,
+        'read_at': null,
+        'is_active': true,
+      };
+
+      final alert = AlertModel.fromJson(json);
+
+      expect(alert.isDetection, isTrue);
+      expect(alert.isUnknownDetection, isTrue);
+      expect(alert.detectionCount, isNull);
+      expect(alert.detectionLastSeenAt, isNull);
+      expect(alert.value, 0);
     });
   });
 }

@@ -110,8 +110,9 @@ class _SessionFakeAuthRepo implements AuthRepository {
   ) async => throw UnimplementedError();
 
   @override
-  Future<({String token, UserModel user})> loginWithGoogle(String idToken) async =>
-      throw UnimplementedError();
+  Future<({String token, UserModel user})> loginWithGoogle(
+    String idToken,
+  ) async => throw UnimplementedError();
 
   @override
   Future<void> logout() async {}
@@ -129,6 +130,30 @@ AlertModel _alert(int id, String level) => AlertModel(
   value: 6.2,
   message: 'Peringatan $id',
   triggeredAt: DateTime.utc(2026, 11, 19, 8).toIso8601String(),
+  isActive: true,
+);
+
+AlertModel _detectionAlert(
+  int id, {
+  int? count = 3,
+  String? lastSeen = '2026-12-09T01:30:00Z',
+  String labelName = 'Ikan Mati',
+  String level = 'danger',
+}) => AlertModel(
+  id: id,
+  pondId: 1,
+  type: 'detection',
+  parameter: 'deteksi',
+  detectionLabel: 'ikan_mati',
+  detectionLabelName: labelName,
+  detectionLevel: 'bahaya',
+  detectionCount: count,
+  detectionLastSeenAt: lastSeen,
+  level: level,
+  direction: 'high',
+  value: 0.9,
+  message: 'Terdeteksi $labelName',
+  triggeredAt: DateTime.utc(2026, 12, 9, 1, 30).toIso8601String(),
   isActive: true,
 );
 
@@ -193,7 +218,8 @@ void main() {
     Rect dismissButton,
     Rect navigation,
     Rect tabContent,
-  }) bannerGeometry(WidgetTester tester) {
+  })
+  bannerGeometry(WidgetTester tester) {
     final physicalSize = tester.view.physicalSize;
     final devicePixelRatio = tester.view.devicePixelRatio;
     final logicalSize = Size(
@@ -225,33 +251,37 @@ void main() {
   }
 
   group('Widget Tests: Spanduk peringatan', () {
-    testWidgets('bilah navigasi terapung menampilkan label dan mempertahankan layar', (
-      tester,
-    ) async {
-      await pumpMain(tester, [_alert(1, 'warning')]);
+    testWidgets(
+      'bilah navigasi terapung menampilkan label dan mempertahankan layar',
+      (tester) async {
+        await pumpMain(tester, [_alert(1, 'warning')]);
 
-      for (final key in [
-        'main-nav-home',
-        'main-nav-history',
-        'main-nav-alerts',
-        'main-nav-account',
-      ]) {
-        expect(find.byKey(Key(key)), findsOneWidget);
-      }
-      expect(find.text('Beranda'), findsOneWidget);
-      expect(find.text('Riwayat'), findsOneWidget);
-      expect(find.text('Peringatan'), findsOneWidget);
-      expect(find.text('Akun'), findsOneWidget);
-      expect(find.byKey(const Key('main-nav-bar')), findsOneWidget);
-      expect(find.byKey(const Key('main-nav-alerts-badge')), findsOneWidget);
+        for (final key in [
+          'main-nav-home',
+          'main-nav-history',
+          'main-nav-alerts',
+          'main-nav-account',
+        ]) {
+          expect(find.byKey(Key(key)), findsOneWidget);
+        }
+        expect(find.text('Beranda'), findsOneWidget);
+        expect(find.text('Riwayat'), findsOneWidget);
+        expect(find.text('Peringatan'), findsOneWidget);
+        expect(find.text('Akun'), findsOneWidget);
+        expect(find.byKey(const Key('main-nav-bar')), findsOneWidget);
+        expect(find.byKey(const Key('main-nav-alerts-badge')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('main-nav-history')));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byKey(const Key('main-nav-selected-indicator')), findsOneWidget);
-      expect(find.byType(HomeScreen, skipOffstage: false), findsOneWidget);
+        await tester.tap(find.byKey(const Key('main-nav-history')));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(
+          find.byKey(const Key('main-nav-selected-indicator')),
+          findsOneWidget,
+        );
+        expect(find.byType(HomeScreen, skipOffstage: false), findsOneWidget);
 
-      await disposeMain(tester);
-    });
+        await disposeMain(tester);
+      },
+    );
 
     testWidgets('tidak menampilkan spanduk untuk peringatan lama saat dibuka', (
       tester,
@@ -276,9 +306,7 @@ void main() {
       );
 
       // Trigger event langsung melalui FakeNotificationService
-      fakeNotif.emitAlert(
-        InAppNotificationEvent(alert: _alert(2, 'danger')),
-      );
+      fakeNotif.emitAlert(InAppNotificationEvent(alert: _alert(2, 'danger')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pump(const Duration(milliseconds: 150));
@@ -296,7 +324,10 @@ void main() {
       expect(geometry.logicalSize, const Size(360, 800));
       expect(geometry.scaffold.size, geometry.logicalSize);
       expect(geometry.tabContent.height, greaterThan(0));
-      expect(geometry.navigation.top, greaterThan(geometry.logicalSize.height / 2));
+      expect(
+        geometry.navigation.top,
+        greaterThan(geometry.logicalSize.height / 2),
+      );
       expect(
         geometry.logicalSize.height - geometry.navigation.bottom,
         lessThanOrEqualTo(24),
@@ -348,9 +379,7 @@ void main() {
         ),
       );
 
-      fakeNotif.emitAlert(
-        InAppNotificationEvent(alert: _alert(2, 'danger')),
-      );
+      fakeNotif.emitAlert(InAppNotificationEvent(alert: _alert(2, 'danger')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pump(const Duration(milliseconds: 150));
@@ -361,7 +390,10 @@ void main() {
       expect(geometry.logicalSize, const Size(507, 900));
       expect(geometry.scaffold.size, geometry.logicalSize);
       expect(geometry.tabContent.height, greaterThan(0));
-      expect(geometry.navigation.top, greaterThan(geometry.logicalSize.height / 2));
+      expect(
+        geometry.navigation.top,
+        greaterThan(geometry.logicalSize.height / 2),
+      );
       expect(
         geometry.logicalSize.height - geometry.navigation.bottom,
         lessThanOrEqualTo(24),
@@ -409,9 +441,7 @@ void main() {
         tabScreens: List<Widget>.filled(4, const SizedBox.shrink()),
       );
 
-      fakeNotif.emitAlert(
-        InAppNotificationEvent(alert: _alert(2, 'danger')),
-      );
+      fakeNotif.emitAlert(InAppNotificationEvent(alert: _alert(2, 'danger')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pump(const Duration(milliseconds: 150));
@@ -422,26 +452,26 @@ void main() {
       expect(geometry.logicalSize, const Size(360, 800));
       expect(geometry.scaffold.size, geometry.logicalSize);
       expect(geometry.tabContent.height, greaterThan(0));
-      expect(geometry.navigation.top, greaterThan(geometry.logicalSize.height / 2));
       expect(
-        geometry.navigation.bottom,
-        inInclusiveRange(776.0, 800.0),
+        geometry.navigation.top,
+        greaterThan(geometry.logicalSize.height / 2),
       );
-      expect(geometry.tabContent.bottom, lessThanOrEqualTo(geometry.navigation.top));
+      expect(geometry.navigation.bottom, inInclusiveRange(776.0, 800.0));
+      expect(
+        geometry.tabContent.bottom,
+        lessThanOrEqualTo(geometry.navigation.top),
+      );
       expect(geometry.dismissButton.top, greaterThanOrEqualTo(0));
       expect(
         geometry.dismissButton.bottom,
         lessThanOrEqualTo(geometry.logicalSize.height),
       );
-      expect(
-        geometry.dismissButton.overlaps(geometry.navigation),
-        isFalse,
-      );
+      expect(geometry.dismissButton.overlaps(geometry.navigation), isFalse);
       expect(geometry.dismissButton.width, greaterThanOrEqualTo(44));
       expect(
-        tester.widget<IconButton>(
-          find.byKey(const Key('alert-banner-dismiss')),
-        ).onPressed,
+        tester
+            .widget<IconButton>(find.byKey(const Key('alert-banner-dismiss')))
+            .onPressed,
         isNotNull,
       );
       await tester.tap(find.byKey(const Key('alert-banner-dismiss')));
@@ -456,17 +486,13 @@ void main() {
       final (_, fakeNotif) = await pumpMain(tester, [_alert(1, 'warning')]);
 
       // Emit event pertama
-      fakeNotif.emitAlert(
-        InAppNotificationEvent(alert: _alert(2, 'danger')),
-      );
+      fakeNotif.emitAlert(InAppNotificationEvent(alert: _alert(2, 'danger')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const Key('alert-banner')), findsOneWidget);
 
       // Emit event kedua: peringatan sama, hanya menimpa banner yang sudah ada
-      fakeNotif.emitAlert(
-        InAppNotificationEvent(alert: _alert(2, 'danger')),
-      );
+      fakeNotif.emitAlert(InAppNotificationEvent(alert: _alert(2, 'danger')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -479,9 +505,7 @@ void main() {
     testWidgets('Waspada hilang sendiri setelah 8 detik', (tester) async {
       final (_, fakeNotif) = await pumpMain(tester, [_alert(1, 'danger')]);
 
-      fakeNotif.emitAlert(
-        InAppNotificationEvent(alert: _alert(2, 'warning')),
-      );
+      fakeNotif.emitAlert(InAppNotificationEvent(alert: _alert(2, 'warning')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const Key('alert-banner')), findsOneWidget);
@@ -513,117 +537,223 @@ void main() {
       await disposeMain(tester);
     });
 
-    testWidgets('polling 429 mundur (Retry-After & batas atas 240 dtk) lalu reset ke 30 dtk saat sukses', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(360, 2200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'polling 429 mundur (Retry-After & batas atas 240 dtk) lalu reset ke 30 dtk saat sukses',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 2200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final repo = _FakeAlertRepository([_alert(1, 'warning')]);
-      // Poll #1: 429 tanpa Retry-After (backoff 60 dtk)
-      // Poll #2: 429 tanpa Retry-After (backoff 120 dtk)
-      // Poll #3: 429 dengan Retry-After 500 dtk (dibatasi maks 240 dtk)
-      // Poll #4: sukses -> reset kembali ke 30 dtk
-      repo.errorOnPoll = (attempt) {
-        if (attempt == 1 || attempt == 2) {
-          return const TooManyRequestsException();
-        }
-        if (attempt == 3) {
-          return const TooManyRequestsException(
-            retryAfter: Duration(seconds: 500),
-          );
-        }
-        return null;
-      };
+        final repo = _FakeAlertRepository([_alert(1, 'warning')]);
+        // Poll #1: 429 tanpa Retry-After (backoff 60 dtk)
+        // Poll #2: 429 tanpa Retry-After (backoff 120 dtk)
+        // Poll #3: 429 dengan Retry-After 500 dtk (dibatasi maks 240 dtk)
+        // Poll #4: sukses -> reset kembali ke 30 dtk
+        repo.errorOnPoll = (attempt) {
+          if (attempt == 1 || attempt == 2) {
+            return const TooManyRequestsException();
+          }
+          if (attempt == 3) {
+            return const TooManyRequestsException(
+              retryAfter: Duration(seconds: 500),
+            );
+          }
+          return null;
+        };
 
-      final fakeNotif = _FakeNotificationService();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            pondRepositoryProvider.overrideWithValue(MockPondRepository()),
-            readingRepositoryProvider.overrideWithValue(MockReadingRepository()),
-            alertRepositoryProvider.overrideWithValue(repo),
-            notificationServiceProvider.overrideWithValue(fakeNotif),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.light(),
-            home: const MainNavScreen(animateLiveIndicators: false),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(repo.pollCount, 1);
-
-      // Belum polling di detik ke-30; poll #2 terjadi di detik ke-60
-      await tester.pump(const Duration(seconds: 59));
-      expect(repo.pollCount, 1);
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(repo.pollCount, 2);
-
-      // Poll #3 terjadi di detik ke-120
-      await tester.pump(const Duration(seconds: 119));
-      expect(repo.pollCount, 2);
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(repo.pollCount, 3);
-
-      // Poll #4 dibatasi maks 240 dtk (meski Retry-After: 500)
-      await tester.pump(const Duration(seconds: 239));
-      expect(repo.pollCount, 3);
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(repo.pollCount, 4);
-
-      // Setelah sukses, reset kembali ke 30 dtk
-      await tester.pump(const Duration(seconds: 30));
-      expect(repo.pollCount, 5);
-
-      await disposeMain(tester);
-    });
-
-    testWidgets('polling 401 menghentikan timer dan keluar ke LoginScreen satu kali', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(360, 2200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final repo = _FakeAlertRepository([_alert(1, 'warning')]);
-      repo.errorOnPoll = (_) => const UnauthorizedException();
-
-      final fakeNotif = _FakeNotificationService();
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            authRepositoryProvider.overrideWithValue(_SessionFakeAuthRepo()),
-            pondRepositoryProvider.overrideWithValue(MockPondRepository()),
-            readingRepositoryProvider.overrideWithValue(MockReadingRepository()),
-            alertRepositoryProvider.overrideWithValue(repo),
-            notificationServiceProvider.overrideWithValue(fakeNotif),
-          ],
-          child: Consumer(
-            builder: (context, ref, _) => MaterialApp(
-              navigatorKey: ref.watch(rootNavigatorKeyProvider),
+        final fakeNotif = _FakeNotificationService();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              pondRepositoryProvider.overrideWithValue(MockPondRepository()),
+              readingRepositoryProvider.overrideWithValue(
+                MockReadingRepository(),
+              ),
+              alertRepositoryProvider.overrideWithValue(repo),
+              notificationServiceProvider.overrideWithValue(fakeNotif),
+            ],
+            child: MaterialApp(
               theme: AppTheme.light(),
               home: const MainNavScreen(animateLiveIndicators: false),
             ),
           ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(repo.pollCount, 1);
+
+        // Belum polling di detik ke-30; poll #2 terjadi di detik ke-60
+        await tester.pump(const Duration(seconds: 59));
+        expect(repo.pollCount, 1);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.pollCount, 2);
+
+        // Poll #3 terjadi di detik ke-120
+        await tester.pump(const Duration(seconds: 119));
+        expect(repo.pollCount, 2);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.pollCount, 3);
+
+        // Poll #4 dibatasi maks 240 dtk (meski Retry-After: 500)
+        await tester.pump(const Duration(seconds: 239));
+        expect(repo.pollCount, 3);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(repo.pollCount, 4);
+
+        // Setelah sukses, reset kembali ke 30 dtk
+        await tester.pump(const Duration(seconds: 30));
+        expect(repo.pollCount, 5);
+
+        await disposeMain(tester);
+      },
+    );
+
+    testWidgets(
+      'polling 401 menghentikan timer dan keluar ke LoginScreen satu kali',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 2200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final repo = _FakeAlertRepository([_alert(1, 'warning')]);
+        repo.errorOnPoll = (_) => const UnauthorizedException();
+
+        final fakeNotif = _FakeNotificationService();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authRepositoryProvider.overrideWithValue(_SessionFakeAuthRepo()),
+              pondRepositoryProvider.overrideWithValue(MockPondRepository()),
+              readingRepositoryProvider.overrideWithValue(
+                MockReadingRepository(),
+              ),
+              alertRepositoryProvider.overrideWithValue(repo),
+              notificationServiceProvider.overrideWithValue(fakeNotif),
+            ],
+            child: Consumer(
+              builder: (context, ref, _) => MaterialApp(
+                navigatorKey: ref.watch(rootNavigatorKeyProvider),
+                theme: AppTheme.light(),
+                home: const MainNavScreen(animateLiveIndicators: false),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(repo.pollCount, 1);
+        expect(find.byType(LoginScreen), findsOneWidget);
+
+        // Timer tidak boleh jalan lagi setelah 401
+        await tester.pump(const Duration(seconds: 60));
+        expect(repo.pollCount, 1);
+
+        await disposeMain(tester);
+      },
+    );
+
+    testWidgets(
+      'spanduk deteksi menampilkan label, jumlah, dan waktu terakhir',
+      (tester) async {
+        final (_, fakeNotif) = await pumpMain(tester, [_alert(1, 'warning')]);
+
+        fakeNotif.emitAlert(InAppNotificationEvent(alert: _detectionAlert(2)));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        await tester.pump(const Duration(milliseconds: 150));
+
+        final banner = find.byKey(const Key('alert-banner'));
+        expect(banner, findsOneWidget);
+        expect(
+          find.descendant(
+            of: banner,
+            matching: find.text('Deteksi kamera: Ikan Mati (3 ikan)'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: banner,
+            matching: find.text('Terakhir terlihat 9 Des 2026, 08:30 WIB'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('0,9'), findsNothing);
+
+        await disposeMain(tester);
+      },
+    );
+
+    testWidgets('spanduk deteksi menyembunyikan jumlah dan waktu yang null', (
+      tester,
+    ) async {
+      final (_, fakeNotif) = await pumpMain(tester, [_alert(1, 'warning')]);
+
+      fakeNotif.emitAlert(
+        InAppNotificationEvent(
+          alert: _detectionAlert(2, count: null, lastSeen: null),
         ),
       );
-
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(repo.pollCount, 1);
-      expect(find.byType(LoginScreen), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 150));
 
-      // Timer tidak boleh jalan lagi setelah 401
-      await tester.pump(const Duration(seconds: 60));
-      expect(repo.pollCount, 1);
+      final banner = find.byKey(const Key('alert-banner'));
+      expect(banner, findsOneWidget);
+      expect(
+        find.descendant(
+          of: banner,
+          matching: find.text('Deteksi kamera: Ikan Mati'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: banner, matching: find.textContaining('ikan')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: banner,
+          matching: find.textContaining('Terakhir terlihat'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: banner, matching: find.textContaining('null')),
+        findsNothing,
+      );
+
+      await disposeMain(tester);
+    });
+
+    testWidgets('spanduk deteksi memakai WIB untuk offset +07:00', (
+      tester,
+    ) async {
+      final (_, fakeNotif) = await pumpMain(tester, [_alert(1, 'warning')]);
+
+      fakeNotif.emitAlert(
+        InAppNotificationEvent(
+          alert: _detectionAlert(2, lastSeen: '2026-12-09T08:30:00+07:00'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 150));
+
+      final banner = find.byKey(const Key('alert-banner'));
+      expect(
+        find.descendant(
+          of: banner,
+          matching: find.text('Terakhir terlihat 9 Des 2026, 08:30 WIB'),
+        ),
+        findsOneWidget,
+      );
 
       await disposeMain(tester);
     });

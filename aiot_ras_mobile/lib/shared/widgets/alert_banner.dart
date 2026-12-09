@@ -30,6 +30,29 @@ class AlertBanner extends StatelessWidget {
     final t = context.tokens;
     final theme = Theme.of(context);
     final isDanger = alert.level == 'danger';
+    final isDetection = alert.isDetection;
+    final detectionName = alert.detectionLabelName ?? 'Deteksi kamera';
+    final detectionSummary = alert.detectionCount == null
+        ? 'Deteksi kamera: $detectionName'
+        : 'Deteksi kamera: $detectionName (${alert.detectionCount} ikan)';
+
+    String? timeText;
+    if (isResolved) {
+      timeText =
+          '${DateFormatter.formatDateTime(alert.resolvedAt ?? alert.triggeredAt)} '
+          '${DateFormatter.wibLabel}';
+    } else if (isDetection) {
+      if (alert.detectionLastSeenAt != null) {
+        timeText =
+            'Terakhir terlihat '
+            '${DateFormatter.formatDateTime(alert.detectionLastSeenAt)} '
+            '${DateFormatter.wibLabel}';
+      }
+    } else {
+      timeText =
+          '${DateFormatter.formatDateTime(alert.triggeredAt)} '
+          '${DateFormatter.wibLabel}';
+    }
 
     final Color background;
     final Color accent;
@@ -95,7 +118,7 @@ class AlertBanner extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          alert.message,
+                          isDetection ? detectionSummary : alert.message,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodyMedium?.copyWith(
@@ -105,13 +128,13 @@ class AlertBanner extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         // M-4: tampilkan resolvedAt untuk status Pulih
-                        Text(
-                          '${DateFormatter.formatDateTime(isResolved ? (alert.resolvedAt ?? alert.triggeredAt) : alert.triggeredAt)} '
-                          '${DateFormatter.wibLabel}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: onColor.withValues(alpha: 0.85),
+                        if (timeText != null)
+                          Text(
+                            timeText,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: onColor.withValues(alpha: 0.85),
+                            ),
                           ),
-                        ),
                         if (extraCount > 0)
                           Text(
                             AppStrings.extraAlertsLabel(extraCount),
