@@ -220,6 +220,23 @@ class DetectionIngestTest extends TestCase
         $this->assertDatabaseCount('alerts', 0);
     }
 
+    public function test_markup_label_is_stored_as_unknown_and_returns_safe_label_name(): void
+    {
+        $markup = '<img src=x onerror=alert(1)>';
+
+        $response = $this->postDetection($this->payload([
+            'detections' => [['label' => $markup, 'confidence' => 0.99, 'count' => 1]],
+        ]));
+
+        $response->assertCreated()
+            ->assertJsonPath('events.0.label', FishHealthCatalog::UNKNOWN_KEY)
+            ->assertJsonPath('events.0.label_name', 'Tidak dikenal');
+
+        $this->assertSame(FishHealthCatalog::UNKNOWN_KEY, DetectionEvent::firstOrFail()->label);
+        $this->assertDatabaseCount('alerts', 0);
+        $this->assertStringNotContainsString('<img', (string) json_encode($response->json()));
+    }
+
     public function test_minimum_confidence_threshold_controls_alert_creation(): void
     {
         $this->postDetection($this->payload([

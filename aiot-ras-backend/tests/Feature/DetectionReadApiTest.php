@@ -116,6 +116,60 @@ class DetectionReadApiTest extends TestCase
         $this->actingAs($this->admin)
             ->getJson('/api/v1/ponds/999/detections/latest')
             ->assertNotFound();
+        $this->actingAs($this->admin)
+            ->getJson('/api/v1/ponds/999/detections/1/snapshot')
+            ->assertNotFound();
+    }
+
+    public function test_inactive_user_cannot_access_detection_read_routes(): void
+    {
+        $inactive = User::factory()->create([
+            'role' => User::ROLE_PETUGAS,
+            'is_active' => false,
+        ]);
+        $event = DetectionEvent::factory()->create(['pond_id' => $this->pond->id]);
+
+        $this->actingAs($inactive)
+            ->getJson("/api/v1/ponds/{$this->pond->id}/detections")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'forbidden');
+        $this->actingAs($inactive)
+            ->getJson("/api/v1/ponds/{$this->pond->id}/detections/latest")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'forbidden');
+        $this->actingAs($inactive)
+            ->getJson("/api/v1/ponds/{$this->pond->id}/detections/{$event->id}/snapshot")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'forbidden');
+    }
+
+    public function test_active_petugas_can_read_detections_for_any_pond(): void
+    {
+        // Keputusan produk: akses kolam berbasis peran, bukan kepemilikan kolam.
+        $second = Pond::create([
+            'name' => 'Kolam Kedua',
+            'location' => 'Sektor Lain',
+            'control_mode' => Pond::MODE_AUTO,
+            'is_active' => true,
+        ]);
+
+        foreach ([$this->pond, $second] as $pond) {
+            DetectionEvent::factory()->create([
+                'pond_id' => $pond->id,
+                'label' => 'ikan_mati',
+                'detected_at' => now()->subMinute(),
+            ]);
+
+            $this->actingAs($this->petugas)
+                ->getJson("/api/v1/ponds/{$pond->id}/detections")
+                ->assertOk()
+                ->assertJsonPath('data.0.label_name', 'Ikan Mati');
+            $this->actingAs($this->petugas)
+                ->getJson("/api/v1/ponds/{$pond->id}/detections/latest")
+                ->assertOk()
+                ->assertJsonPath('pond_id', $pond->id)
+                ->assertJsonPath('has_detections', true);
+        }
     }
 
     public function test_latest_summary_combines_detections_and_sensor_status(): void

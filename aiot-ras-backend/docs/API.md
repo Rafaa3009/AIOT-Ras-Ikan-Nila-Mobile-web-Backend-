@@ -238,6 +238,14 @@ Katalog berada di `config/fish_health.php`; menambah atau mengganti label tidak 
 
 Semua endpoint baca memakai `auth:sanctum` + `throttle:api-user` untuk admin dan petugas.
 
+### Otorisasi akses kolam
+
+Akses data kolam, termasuk riwayat dan snapshot deteksi, **berbasis peran**: setiap akun `admin` atau `petugas` yang aktif boleh membaca seluruh kolam. Tidak ada ACL per kolam, policy per kolam, maupun tabel penghubung `pond_user`. Guest menerima 401, akun nonaktif 403, kolam atau event yang tidak ada 404, dan event milik kolam lain 404. Pembatasan hanya membedakan jenis akun dan status aktif, bukan kepemilikan kolam.
+
+### Field deteksi pada respons peringatan
+
+`GET /api/v1/alerts` dan `PATCH /api/v1/alerts/{alert}/read` menyertakan field aditif `type`, `detection_label`, `detection_label_name`, `detection_level`, `detection_count`, dan `detection_last_seen_at`. Untuk peringatan sensor, field deteksi bernilai `null` dan field sensor lama (`parameter`, `direction`, `value`) tetap seperti sebelumnya. `GET /api/v1/alerts/recent` tetap memakai bentuk ringkasnya sendiri.
+
 ### Batasan dan privasi
 
 - Payload push tidak memuat koordinat, email, nama perangkat, token, atau jalur berkas. Data push hanya `alert_id`, `pond_id`, dan `level`.
@@ -245,6 +253,24 @@ Semua endpoint baca memakai `auth:sanctum` + `throttle:api-user` untuk admin dan
 - Biaya komputasi deteksi (kamera/YOLO) berada di sisi perangkat; backend hanya menyimpan hasil dan snapshot.
 - Semua rekomendasi adalah dugaan awal. Jangan menambahkan nama obat atau dosis; arahkan konfirmasi ke petugas atau ahli.
 - Perintah `php artisan detections:prune --days=30` menghapus event dan snapshot lama; jadwal harian tidak dijalankan otomatis oleh tes.
+
+### Kartu Deteksi kamera di web
+
+Halaman **Detail Kolam** web menampilkan kartu “Deteksi kamera” untuk admin dan petugas. Kerangka kartu dirender Blade; modul `resources/js/detection-card.js` hanya diunduh lewat potongan terpisah bila halaman memuat `[data-detection-card]`, mengikuti pola kartu Prediksi AI. Data diambil dari `GET /api/v1/ponds/{pond}/detections/latest` dan `GET /api/v1/ponds/{pond}/detections` memakai sesi web (`credentials: 'same-origin'`), tanpa token di `localStorage`.
+
+Isi kartu:
+
+- **Deteksi terbaru per label**: nama label katalog, chip tingkat (ikon + kata), persentase keyakinan, jumlah ikan, total terdeteksi, waktu terakhir dalam WIB, dan mode kolam/sampel. Label di luar katalog tampil sebagai “Tidak dikenal” tanpa tingkat peringatan.
+- **Rekomendasi tindakan**: maksimal tiga saran gabungan dari deteksi, kondisi sensor, dan prediksi; setiap saran berlabel “Dugaan awal” beserta alasannya.
+- **Riwayat deteksi**: 10 per halaman dengan filter label, mode, dan rentang tanggal (hari WIB). Tabel bertumpuk di layar sempit, dengan ringkasan “X deteksi, halaman Y dari Z” dan tombol Sebelumnya/Berikutnya.
+- **Snapshot**: thumbnail dimuat malas (IntersectionObserver) hanya saat terlihat. Berkas diambil lewat `fetch` terautentikasi lalu ditampilkan sebagai blob URL yang dilepas kembali (`URL.revokeObjectURL`). Klik thumbnail membuka dialog `role="dialog"` dengan fokus terkunci, tombol tutup, dan Escape; snapshot yang gagal dimuat menampilkan pesan tanpa mematahkan kartu. Bila tidak ada snapshot, tampil teks “Tanpa snapshot”.
+- **Segarkan**: mengambil ulang data tanpa memuat ulang halaman, menonaktifkan tombol selama permintaan, dan mencegah klik ganda.
+
+Keadaan yang ditangani: memuat, belum ada deteksi (pesan jelas tanpa angka palsu), galat jaringan/`401`/`403`/`404`/`5xx` dengan tombol coba lagi (`401` mengarahkan ke halaman masuk), snapshot gagal dimuat, dan label tak dikenal. Seluruh kartu memuat penafian “Hasil deteksi adalah dugaan awal, bukan diagnosis.” dan arahan konfirmasi ke petugas atau ahli.
+
+Peringatan deteksi juga tampil di halaman **Peringatan** (judul “Deteksi kamera”, nama label, chip tingkat, jumlah, waktu terakhir terlihat WIB, tautan Detail Kolam), di lonceng/dropdown dan toast pemantauan, pada hitungan peringatan aktif kartu kolam di dasbor, serta pada tautan notifikasi push (klik notifikasi membuka `/ponds/{pond_id}`). Peringatan sensor lama tidak berubah tampilannya.
+
+Batasan: hasil adalah dugaan awal, bukan diagnosis; tidak ada nama obat atau dosis. Kartu ini tidak menambah kontrol aktuator maupun unggahan gambar dari web. Verifikasi di peramban sungguhan, layar sangat sempit, pembaca layar, serta dengan snapshot dan data kolam nyata belum dijalankan pada perubahan ini.
 
 ### Contoh respons ingest
 
