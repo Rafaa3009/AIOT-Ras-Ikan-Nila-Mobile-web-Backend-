@@ -20,7 +20,9 @@ import '../../readings/data/reading_model.dart';
 import '../../readings/reading_providers.dart';
 import '../../readings/screens/history_screen.dart';
 import '../data/pond_model.dart';
+import '../detection_providers.dart';
 import '../forecast_providers.dart';
+import '../widgets/detection_section.dart';
 import '../widgets/forecast_section.dart';
 
 enum _DetailRange { hours6, hours24, days7 }
@@ -79,6 +81,7 @@ class _PondDetailScreenState extends ConsumerState<PondDetailScreen> {
     ref.invalidate(latestReadingProvider(widget.pond.id));
     ref.invalidate(thresholdsProvider);
     ref.invalidate(forecastProvider(widget.pond.id));
+    ref.invalidate(detectionProvider(widget.pond.id));
     await ref.read(latestReadingProvider(widget.pond.id).future);
   }
 
@@ -270,6 +273,8 @@ class _PondDetailScreenState extends ConsumerState<PondDetailScreen> {
                     ),
                     const SizedBox(height: 16),
                     ForecastSection(pondId: widget.pond.id),
+                    const SizedBox(height: 16),
+                    DetectionSection(pondId: widget.pond.id),
                   ],
                 ),
               );

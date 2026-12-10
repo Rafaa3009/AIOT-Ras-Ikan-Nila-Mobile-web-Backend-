@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -265,6 +266,29 @@ class ApiClient {
         options: Options(extra: {_extraRequiresAuth: requiresAuth}),
       );
       return response.data;
+    } catch (e) {
+      throw _mapError(e, isLoginRequest: false);
+    }
+  }
+
+  /// Unduh berkas biner (mis. snapshot deteksi) dengan header autentikasi
+  /// otomatis. Hasil hanya di memori; tidak ada berkas yang ditulis ke disk.
+  Future<Uint8List> getBytes(String path, {bool requiresAuth = true}) async {
+    final normalized = _normalizePath(path);
+    try {
+      final response = await _dio.get<dynamic>(
+        normalized,
+        options: Options(
+          extra: {_extraRequiresAuth: requiresAuth},
+          responseType: ResponseType.bytes,
+        ),
+      );
+      final data = response.data;
+      if (data is List<int>) {
+        if (data.isEmpty) throw const InvalidResponseException();
+        return data is Uint8List ? data : Uint8List.fromList(data);
+      }
+      throw const InvalidResponseException();
     } catch (e) {
       throw _mapError(e, isLoginRequest: false);
     }

@@ -1,7 +1,12 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import '../../features/alerts/data/alert_model.dart';
 import '../../features/alerts/data/alert_repository.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/data/user_model.dart';
+import '../../features/pond/data/detection_model.dart';
+import '../../features/pond/data/detection_repository.dart';
 import '../../features/pond/data/forecast_model.dart';
 import '../../features/pond/data/forecast_repository.dart';
 import '../../features/pond/data/pond_model.dart';
@@ -352,6 +357,75 @@ class MockForecastRepository implements ForecastRepository {
       'disclaimer':
           'Ini adalah perkiraan, bukan kepastian. Konfirmasi kondisi kolam secara langsung sebelum mengambil tindakan.',
     });
+  }
+}
+
+class MockDetectionRepository implements DetectionRepository {
+  /// PNG kecil valid agar `Image.memory` tetap dapat menggambar pratinjau.
+  static final Uint8List _snapshotBytes = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAA7EAAAOxAGVKw4b'
+    'AAAAI0lEQVQYlWNgIAAYGRgYGAJ6TvzHJrmhxIKRiZAJg0EBQQAAaIwEDBdZmv4AAAAASUVORK5CYII=',
+  );
+
+  @override
+  Future<DetectionOverview> getOverview(int pondId, {int limit = 5}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    final now = DateTime.now().toUtc();
+
+    DetectionEvent event(
+      int id,
+      String label,
+      String labelName,
+      String level,
+      int count, {
+      int hoursAgo = 0,
+      bool hasSnapshot = false,
+      bool known = true,
+    }) {
+      final detectedAt = now.subtract(Duration(hours: hoursAgo)).toIso8601String();
+      return DetectionEvent(
+        id: id,
+        pondId: pondId,
+        label: label,
+        labelName: labelName,
+        known: known,
+        level: level,
+        mode: 'kolam',
+        sourceMode: 'kolam',
+        count: count,
+        detectedAt: detectedAt,
+        hasSnapshot: hasSnapshot,
+        snapshotPath: hasSnapshot ? 'ponds/$pondId/detections/$id/snapshot' : null,
+      );
+    }
+
+    final latest = [
+      event(101, 'ikan_mati', 'Ikan Mati', DetectionLevels.danger, 2, hasSnapshot: true),
+      event(102, 'ikan_megap', 'Ikan Megap', DetectionLevels.warning, 3, hoursAgo: 2),
+      event(103, 'tidak_dikenal', 'Tidak dikenal', DetectionLevels.info, 1, hoursAgo: 5, known: false),
+    ];
+
+    final recent = [
+      latest[0],
+      latest[1],
+      latest[2],
+      event(104, 'sirip_rusak', 'Sirip Rusak', DetectionLevels.info, 1, hoursAgo: 8),
+      event(105, 'ikan_mati', 'Ikan Mati', DetectionLevels.danger, 1, hoursAgo: 20),
+      event(106, 'ikan_megap', 'Ikan Megap', DetectionLevels.warning, 2, hoursAgo: 26),
+    ];
+
+    return DetectionOverview(
+      latest: latest,
+      recent: recent.length > limit ? recent.sublist(0, limit) : recent,
+      disclaimer: 'Dugaan awal, bukan diagnosis.',
+      hasDetections: true,
+    );
+  }
+
+  @override
+  Future<Uint8List> getSnapshot(int pondId, int eventId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    return _snapshotBytes;
   }
 }
 
